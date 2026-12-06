@@ -6,6 +6,27 @@ local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
+-- RESET DE EMERGÊNCIA PRA CONSERTAR A CÂMERA E O TP
+pcall(function()
+    RunService:UnbindFromRenderStep("EZEK_CAM")
+    local char = player.Character
+    if char then
+        local h = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if h then 
+            h.AutoRotate = true
+            h.PlatformStand = false
+        end
+        if root then
+            for _, v in pairs(root:GetChildren()) do
+                if v:IsA("BodyGyro") or v:IsA("BodyVelocity") then v:Destroy() end
+            end
+        end
+        camera.CameraType = Enum.CameraType.Custom
+        if h then camera.CameraSubject = h end
+    end
+end)
+
 for _, obj in pairs(pg:GetChildren()) do
     if obj.Name:find("Ezek") or obj.Name:find("EZEK") then obj:Destroy() end
 end
@@ -91,7 +112,6 @@ local function pararLock()
     end)
 end
 
--- ZERO DELAY SEM SCRIPTABLE
 local function updateCamera()
     if not alvo or not alvo.Parent or not temVida(alvo) then pararLock(); return end
     local p = pegarParte(alvo)
@@ -104,14 +124,8 @@ local function updateCamera()
             local cabeca = alvo:FindFirstChild("Head")
             if cabeca then miraPos = cabeca.Position end
         end
-        
-        -- Mantém a câmera no modo Custom (não buga o jogo)
-        if camera.CameraType ~= Enum.CameraType.Custom then
-            camera.CameraType = Enum.CameraType.Custom
-        end
-        
-        -- Cola a câmera no alvo instantaneamente
-        camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
+        local lookAtCF = CFrame.lookAt(camera.CFrame.Position, miraPos)
+        camera.CFrame = lookAtCF * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
 end
 
@@ -122,23 +136,21 @@ local function toggleLock()
         alvo = t; ativo = true
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        if h then h.AutoRotate = false end
         
-        if h then h.AutoRotate = false end -- Desliga o giro automático
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            -- FORÇA MÁXIMA PRA GIRAR NA HORA (ZERO DELAY)
-            gyro.P = math.huge
-            gyro.D = math.huge
+            -- VALORES NORMAIS (Sem math.huge)
+            gyro.P = 100000
+            gyro.D = 1000
             gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
-            gyro.CFrame = CFrame.lookAt(root.Position, t.PrimaryPart and t.PrimaryPart.Position or root.Position)
         end
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
 end
 
--- (O resto do código continua exatamente igual: ESP, Interface, Botões, Controle)
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
@@ -228,7 +240,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-60,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.7"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.5"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -334,4 +346,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v17.7 (Zero Delay Custom) carregado!")
+print("Ezek Lock v17.5 (Blindado) carregado!")
