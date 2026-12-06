@@ -6,7 +6,6 @@ local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
--- RESET DE EMERGÊNCIA (Limpa qualquer bug anterior)
 pcall(function()
     RunService:UnbindFromRenderStep("EZEK_CAM")
     local char = player.Character
@@ -31,7 +30,7 @@ end
 local ativo, alvo, espAtivo = false, nil, false
 local gyro, hpBar = nil, nil
 local miraPeito, pitchOffset = false, 0
-local filtros = {players=true, dummies=true, monstros=true, objetos=true}
+local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
 local bLock, bEsp, bMira, bCam
 local alvoPreview = nil
@@ -55,41 +54,35 @@ end
 
 local function getTipo(m)
     if Players:GetPlayerFromCharacter(m) then return "players" end
+    if m:FindFirstChildOfClass("ProximityPrompt") or m:FindFirstChildOfClass("ClickDetector") then return "interagiveis" end
     local n = string.lower(m.Name)
-    if n:find("dummy") or n:find("training") then return "dummies" end
+    if n:find("chest") or n:find("item") or n:find("loot") or n:find("coin") or n:find("drop") then return "interagiveis" end
+    
+    if n:find("dummy") or n:find("training") or n:find("test") then return "dummies" end
     if m:FindFirstChildOfClass("Humanoid") or temVida(m) then return "monstros" end
     return "objetos"
 end
 
--- CHECAGEM UNIVERSAL (Ignora inventário e o próprio jogador)
 local function checarObjeto(obj)
-    if not obj:IsA("Model") then return end
+    if not obj:IsA("Model") and not obj:IsA("BasePart") then return end
     if obj == player.Character or obj:IsDescendantOf(player.Character) then return end
-    if not alvosCache[obj] and temVida(obj) and pegarParte(obj) then
+    if alvosCache[obj] then return end
+    if (temVida(obj) and pegarParte(obj)) or (getTipo(obj) == "interagiveis" and pegarParte(obj)) then
         alvosCache[obj] = true
     end
 end
 
--- 1. Varredura inicial no mapa
 for _, obj in pairs(workspace:GetDescendants()) do checarObjeto(obj) end
-
--- 2. Monitora novos monstros nascendo
-workspace.DescendantAdded:Connect(function(obj) 
-    if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end 
-end)
-workspace.DescendantRemoving:Connect(function(obj) 
-    if alvosCache[obj] then alvosCache[obj] = nil end 
-end)
-Players.PlayerAdded:Connect(function(p) 
-    p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end) 
-end)
+workspace.DescendantAdded:Connect(function(obj) if obj:IsA("Model") or obj:IsA("BasePart") then task.wait(0.5); checarObjeto(obj) end end)
+workspace.DescendantRemoving:Connect(function(obj) if alvosCache[obj] then alvosCache[obj] = nil end end)
+Players.PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end) end)
 
 local function acharAlvo()
     local melhor, melhorAng = nil, math.rad(150)
     local cp = camera.CFrame.Position
     local cl = camera.CFrame.LookVector
     for m, _ in pairs(alvosCache) do
-        if filtros[getTipo(m)] and temVida(m) and m ~= player.Character and not m:IsDescendantOf(player.Character) then
+        if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis") and m ~= player.Character and not m:IsDescendantOf(player.Character) then
             local parte = pegarParte(m)
             if parte then
                 local dist = (parte.Position - cp).Magnitude
@@ -118,8 +111,9 @@ local function pararLock()
     end)
 end
 
+-- AQUI ESTÁ O LOCK SECO (Instantâneo)
 local function updateCamera()
-    if not alvo or not alvo.Parent or not temVida(alvo) then pararLock(); return end
+    if not alvo or not alvo.Parent or (not temVida(alvo) and getTipo(alvo) ~= "interagiveis") then pararLock(); return end
     local p = pegarParte(alvo)
     local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     
@@ -133,6 +127,7 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
+        -- Corpo gira na hora
         if gyro then
             local dir = (miraPos - root.Position)
             local flatDir = Vector3.new(dir.X, 0, dir.Z)
@@ -141,8 +136,8 @@ local function updateCamera()
             end
         end
         
-        local lookAtCF = CFrame.lookAt(camera.CFrame.Position, miraPos)
-        camera.CFrame = lookAtCF * CFrame.Angles(math.rad(pitchOffset), 0, 0)
+        -- Câmera cola na hora (Snap)
+        camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
 end
 
@@ -158,10 +153,13 @@ local function toggleLock()
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            gyro.P = 100000; gyro.D = 1000; gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            -- Força no talo (Seco)
+            gyro.P = 100000 
+            gyro.D = 1000
+            gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
         end
         RunService:UnbindFromRenderStep("EZEK_CAM")
-        RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
+        RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 100, updateCamera)
     end
 end
 
@@ -203,10 +201,10 @@ RunService.Heartbeat:Connect(function(dt)
 
     if espAtivo then
         for m, d in pairs(espEl) do
-            if not m.Parent or not temVida(m) or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
+            if not m.Parent or (not temVida(m) and getTipo(m) ~= "interagiveis") or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
         end
         for m, _ in pairs(alvosCache) do
-            if filtros[getTipo(m)] and temVida(m) and not m:IsDescendantOf(player.Character) then
+            if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis") and not m:IsDescendantOf(player.Character) then
                 local p = pegarParte(m)
                 if p then
                     if not espEl[m] then
@@ -216,9 +214,13 @@ RunService.Heartbeat:Connect(function(dt)
                         local nm = Instance.new("TextLabel", cont)
                         nm.BackgroundTransparency = 1; nm.Size = UDim2.new(1,0,0,14); nm.Position = UDim2.new(0,0,0,-16)
                         nm.Font = Enum.Font.GothamBold; nm.TextSize = 10; nm.TextStrokeTransparency = 0; nm.Text = m.Name
+                        nm.TextColor3 = Color3.fromRGB(0, 255, 0)
+                        
                         local hp = Instance.new("TextLabel", cont)
                         hp.BackgroundTransparency = 1; hp.Size = UDim2.new(1,0,0,14); hp.Position = UDim2.new(0,0,1,2)
                         hp.Font = Enum.Font.GothamBold; hp.TextSize = 10; hp.TextStrokeTransparency = 0
+                        hp.TextColor3 = Color3.fromRGB(0, 255, 0)
+                        
                         espEl[m] = {cont=cont, st=st, nm=nm, hp=hp}
                     end
                     local d = espEl[m]
@@ -230,11 +232,21 @@ RunService.Heartbeat:Connect(function(dt)
                             d.cont.Visible = true
                             d.cont.Size = UDim2.new(0, alt * 0.55, 0, alt)
                             d.cont.Position = UDim2.new(0, (top.X + bot.X)/2, 0, (top.Y + bot.Y)/2)
-                            d.st.Color = Color3.fromRGB(0, 255, 0)
+                            
+                            if getTipo(m) == "interagiveis" then
+                                d.st.Color = Color3.fromRGB(0, 255, 255)
+                            else
+                                d.st.Color = Color3.fromRGB(0, 255, 0)
+                            end
                             d.st.Transparency = 0; d.st.Thickness = 2
+                            
                             local hVal, hMax = getVida(m)
                             local dist = math.floor((p.Position - camera.CFrame.Position).Magnitude)
-                            if hVal then d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist) end
+                            if hVal then 
+                                d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist) 
+                            else
+                                d.hp.Text = string.format("[OBJ] | %dm", dist) 
+                            end
                         else d.cont.Visible = false end
                     else d.cont.Visible = false end
                 end
@@ -248,13 +260,13 @@ end)
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
-main.Size = UDim2.new(0, 200, 0, 320); main.Position = UDim2.new(0, 15, 0, 60)
+main.Size = UDim2.new(0, 200, 0, 480); main.Position = UDim2.new(0, 15, 0, 40)
 main.BackgroundColor3 = Color3.fromRGB(20,20,25); main.BorderSizePixel = 0; main.Active = true; main.Draggable = true
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-60,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v18.0"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v18.3"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -310,6 +322,40 @@ bCam = mkBtn("INCLINACAO: 0", 180, function()
     AtualizarMenu()
 end)
 
+local fTit = Instance.new("TextLabel", main)
+fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,225)
+fTit.BackgroundTransparency = 1; fTit.Text = "FILTROS DO ESP"
+fTit.TextColor3 = Color3.fromRGB(160,160,170); fTit.Font = Enum.Font.GothamBold; fTit.TextSize = 11
+fTit.TextXAlignment = Enum.TextXAlignment.Left
+fTit.Parent = main
+
+local function mkCheck(txt, chave, y)
+    local cf = Instance.new("Frame", main)
+    cf.Size = UDim2.new(1,-20,0,25); cf.Position = UDim2.new(0,10,0,y)
+    cf.BackgroundTransparency = 1
+    
+    local box = Instance.new("TextButton", cf)
+    box.Size = UDim2.new(0,20,0,20); box.Position = UDim2.new(0,0,0,2)
+    box.BackgroundColor3 = filtros[chave] and Color3.fromRGB(0,170,90) or Color3.fromRGB(60,60,75)
+    box.Text = filtros[chave] and "X" or ""; box.TextColor3 = Color3.new(1,1,1); box.Font = Enum.Font.GothamBold; box.TextSize = 12
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
+    
+    local lb = Instance.new("TextLabel", cf)
+    lb.Size = UDim2.new(1,-26,1,0); lb.Position = UDim2.new(0,26,0,0); lb.BackgroundTransparency = 1; lb.Text = txt
+    lb.TextColor3 = Color3.new(1,1,1); lb.Font = Enum.Font.GothamMedium; lb.TextSize = 12; lb.TextXAlignment = Enum.TextXAlignment.Left
+    
+    box.MouseButton1Click:Connect(function()
+        filtros[chave] = not filtros[chave]
+        box.BackgroundColor3 = filtros[chave] and Color3.fromRGB(0,170,90) or Color3.fromRGB(60,60,75)
+        box.Text = filtros[chave] and "X" or ""
+    end)
+end
+
+mkCheck("Players", "players", 250)
+mkCheck("Monstros / Boss", "monstros", 280)
+mkCheck("Dummies", "dummies", 310)
+mkCheck("Interagiveis (Baus/Itens)", "interagiveis", 340)
+
 local floatingBtn = Instance.new("TextButton", sg)
 floatingBtn.Size = UDim2.new(0, 45, 0, 45); floatingBtn.Position = UDim2.new(1, -70, 0, 20)
 floatingBtn.BackgroundColor3 = Color3.fromRGB(30,30,40); floatingBtn.Text = "Ezek"; floatingBtn.TextColor3 = Color3.fromRGB(0,255,255)
@@ -328,7 +374,6 @@ closeBtn.MouseButton1Click:Connect(function()
     espGui:Destroy()
 end)
 
--- CONTROLE UNIVERSAL (Ignora a trava do jogo)
 UIS.InputBegan:Connect(function(input, gp)
     local key = input.KeyCode
     if key == Enum.KeyCode.ButtonR1 then
@@ -360,4 +405,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v18.0 (UNIVERSAL) carregado!")
+print("Ezek Lock v18.3 (Lock Seco) carregado!")
