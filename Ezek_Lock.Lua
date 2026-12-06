@@ -40,24 +40,25 @@ local debounceLock, debounceEsp = false, false
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
     if h then return h.Health, h.MaxHealth end
-    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida")
+    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") or m:GetAttribute("health")
     if type(hp) == "number" then return hp, 100 end
     return nil, nil
 end
+-- CHECAGEM MAIS FROUXA: Se tem qualquer coisa que parece vida, a gente aceita.
 local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
 
 local function pegarParte(m)
     if not m then return nil end
     if m:IsA("BasePart") then return m end
-    return m:FindFirstChild("Head") or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart")
+    -- Procura qualquer coisa que seja uma peça principal no Vox Seas
+    return m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChild("Torso") or m:FindFirstChild("UpperTorso") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
 end
 
 local function getTipo(m)
-    if Players:GetPlayerFromCharacter(m) then return "players" end
+    if Players:GetPlayerFromCharacter(m) or (m:IsA("Model") and m:FindFirstChildOfClass("Humanoid")) then return "players" end
     if m:FindFirstChildOfClass("ProximityPrompt") or m:FindFirstChildOfClass("ClickDetector") then return "interagiveis" end
     local n = string.lower(m.Name)
     if n:find("chest") or n:find("item") or n:find("loot") or n:find("coin") or n:find("drop") then return "interagiveis" end
-    
     if n:find("dummy") or n:find("training") or n:find("test") then return "dummies" end
     if m:FindFirstChildOfClass("Humanoid") or temVida(m) then return "monstros" end
     return "objetos"
@@ -67,7 +68,10 @@ local function checarObjeto(obj)
     if not obj:IsA("Model") and not obj:IsA("BasePart") then return end
     if obj == player.Character or obj:IsDescendantOf(player.Character) then return end
     if alvosCache[obj] then return end
-    if (temVida(obj) and pegarParte(obj)) or (getTipo(obj) == "interagiveis" and pegarParte(obj)) then
+    
+    local parte = pegarParte(obj)
+    -- SE ACHAR UMA PARTE E TIVER VIDA (OU FOR UM NPC/MONSTRO), COLOCA NO CACHE
+    if parte and (temVida(obj) or getTipo(obj) == "interagiveis" or obj:FindFirstChildOfClass("Humanoid")) then
         alvosCache[obj] = true
     end
 end
@@ -78,11 +82,11 @@ workspace.DescendantRemoving:Connect(function(obj) if alvosCache[obj] then alvos
 Players.PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end) end)
 
 local function acharAlvo()
-    local melhor, melhorAng = nil, math.rad(150)
+    local melhor, melhorAng = nil, math.rad(180) -- AUMENTEI O FOV PRA 180 (Aceita qualquer coisa na tela)
     local cp = camera.CFrame.Position
     local cl = camera.CFrame.LookVector
     for m, _ in pairs(alvosCache) do
-        if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis") and m ~= player.Character and not m:IsDescendantOf(player.Character) then
+        if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis" or m:FindFirstChildOfClass("Humanoid")) and m ~= player.Character and not m:IsDescendantOf(player.Character) then
             local parte = pegarParte(m)
             if parte then
                 local dist = (parte.Position - cp).Magnitude
@@ -111,9 +115,8 @@ local function pararLock()
     end)
 end
 
--- AQUI ESTÁ O LOCK SECO (Instantâneo)
 local function updateCamera()
-    if not alvo or not alvo.Parent or (not temVida(alvo) and getTipo(alvo) ~= "interagiveis") then pararLock(); return end
+    if not alvo or not alvo.Parent or (not temVida(alvo) and getTipo(alvo) ~= "interagiveis" and not alvo:FindFirstChildOfClass("Humanoid")) then pararLock(); return end
     local p = pegarParte(alvo)
     local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     
@@ -127,7 +130,7 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- Corpo gira na hora
+        -- Giro do corpo seco
         if gyro then
             local dir = (miraPos - root.Position)
             local flatDir = Vector3.new(dir.X, 0, dir.Z)
@@ -136,7 +139,7 @@ local function updateCamera()
             end
         end
         
-        -- Câmera cola na hora (Snap)
+        -- Câmera seca
         camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
 end
@@ -153,7 +156,6 @@ local function toggleLock()
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            -- Força no talo (Seco)
             gyro.P = 100000 
             gyro.D = 1000
             gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
@@ -201,10 +203,10 @@ RunService.Heartbeat:Connect(function(dt)
 
     if espAtivo then
         for m, d in pairs(espEl) do
-            if not m.Parent or (not temVida(m) and getTipo(m) ~= "interagiveis") or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
+            if not m.Parent or (not temVida(m) and getTipo(m) ~= "interagiveis" and not m:FindFirstChildOfClass("Humanoid")) or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
         end
         for m, _ in pairs(alvosCache) do
-            if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis") and not m:IsDescendantOf(player.Character) then
+            if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis" or m:FindFirstChildOfClass("Humanoid")) and not m:IsDescendantOf(player.Character) then
                 local p = pegarParte(m)
                 if p then
                     if not espEl[m] then
@@ -405,4 +407,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v18.3 (Lock Seco) carregado!")
+print("Ezek Lock v18.4 (Caca-Tudo Vox Seas) carregado!")
