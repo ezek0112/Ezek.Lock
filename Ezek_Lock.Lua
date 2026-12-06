@@ -115,7 +115,9 @@ end
 local function updateCamera()
     if not alvo or not alvo.Parent or not temVida(alvo) then pararLock(); return end
     local p = pegarParte(alvo)
-    if p then
+    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    
+    if p and root then
         local miraPos = p.Position
         if miraPeito then
             local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso")
@@ -124,6 +126,17 @@ local function updateCamera()
             local cabeca = alvo:FindFirstChild("Head")
             if cabeca then miraPos = cabeca.Position end
         end
+        
+        -- FAZ O CORPO GIRAR JUNTO
+        if gyro then
+            local dir = (miraPos - root.Position)
+            local flatDir = Vector3.new(dir.X, 0, dir.Z)
+            if flatDir.Magnitude > 0.1 then
+                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir.Unit)
+            end
+        end
+        
+        -- VIRA A CÂMERA
         local lookAtCF = CFrame.lookAt(camera.CFrame.Position, miraPos)
         camera.CFrame = lookAtCF * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
@@ -141,7 +154,6 @@ local function toggleLock()
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            -- VALORES NORMAIS (Sem math.huge)
             gyro.P = 100000
             gyro.D = 1000
             gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
@@ -346,4 +358,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v17.5 (Blindado) carregado!")
+print("Ezek Lock v17.5 (Corpo e Camera Sincronizados) carregado!")
