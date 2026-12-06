@@ -6,17 +6,14 @@ local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
--- RESET DE EMERGÊNCIA PRA CONSERTAR A CÂMERA E O TP
+-- RESET DE EMERGÊNCIA
 pcall(function()
     RunService:UnbindFromRenderStep("EZEK_CAM")
     local char = player.Character
     if char then
         local h = char:FindFirstChildOfClass("Humanoid")
         local root = char:FindFirstChild("HumanoidRootPart")
-        if h then 
-            h.AutoRotate = true
-            h.PlatformStand = false
-        end
+        if h then h.AutoRotate = true; h.PlatformStand = false end
         if root then
             for _, v in pairs(root:GetChildren()) do
                 if v:IsA("BodyGyro") or v:IsA("BodyVelocity") then v:Destroy() end
@@ -65,8 +62,9 @@ local function getTipo(m)
     return "objetos"
 end
 
+-- CORREÇÃO: Não pega itens do inventário nem ferramentas
 local function checarObjeto(obj)
-    if obj:IsA("Model") and not alvosCache[obj] then
+    if obj:IsA("Model") and not alvosCache[obj] and not obj:IsA("Tool") and not obj:IsDescendantOf(player.Character) then
         if temVida(obj) and pegarParte(obj) then
             alvosCache[obj] = true
         end
@@ -83,7 +81,8 @@ local function acharAlvo()
     local cp = camera.CFrame.Position
     local cl = camera.CFrame.LookVector
     for m, _ in pairs(alvosCache) do
-        if filtros[getTipo(m)] and temVida(m) and m ~= player.Character then
+        -- CORREÇÃO: Verifica se o alvo não é você mesmo nem seus itens
+        if filtros[getTipo(m)] and temVida(m) and m ~= player.Character and not m:IsDescendantOf(player.Character) then
             local parte = pegarParte(m)
             if parte then
                 local dist = (parte.Position - cp).Magnitude
@@ -127,7 +126,6 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- FAZ O CORPO GIRAR JUNTO
         if gyro then
             local dir = (miraPos - root.Position)
             local flatDir = Vector3.new(dir.X, 0, dir.Z)
@@ -136,7 +134,6 @@ local function updateCamera()
             end
         end
         
-        -- VIRA A CÂMERA
         local lookAtCF = CFrame.lookAt(camera.CFrame.Position, miraPos)
         camera.CFrame = lookAtCF * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
@@ -159,7 +156,8 @@ local function toggleLock()
             gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
         end
         RunService:UnbindFromRenderStep("EZEK_CAM")
-        RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
+        -- CORREÇÃO: Prioridade máxima na câmera (Value + 100) pra ignorar o script do jogo
+        RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 100, updateCamera)
     end
 end
 
@@ -204,7 +202,7 @@ RunService.Heartbeat:Connect(function(dt)
             if not m.Parent or not temVida(m) or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
         end
         for m, _ in pairs(alvosCache) do
-            if filtros[getTipo(m)] and temVida(m) then
+            if filtros[getTipo(m)] and temVida(m) and not m:IsDescendantOf(player.Character) then
                 local p = pegarParte(m)
                 if p then
                     if not espEl[m] then
@@ -252,7 +250,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-60,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.5"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.6"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -358,4 +356,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v17.5 (Corpo e Camera Sincronizados) carregado!")
+print("Ezek Lock v17.6 (Anti-Inventario) carregado!")
