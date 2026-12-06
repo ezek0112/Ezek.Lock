@@ -53,16 +53,9 @@ local function checarObjeto(obj)
 end
 
 for _, obj in pairs(workspace:GetDescendants()) do checarObjeto(obj) end
-
-workspace.DescendantAdded:Connect(function(obj)
-    if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end
-end)
-workspace.DescendantRemoving:Connect(function(obj)
-    if alvosCache[obj] then alvosCache[obj] = nil end
-end)
-Players.PlayerAdded:Connect(function(p)
-    p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end)
-end)
+workspace.DescendantAdded:Connect(function(obj) if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end end)
+workspace.DescendantRemoving:Connect(function(obj) if alvosCache[obj] then alvosCache[obj] = nil end end)
+Players.PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end) end)
 
 local function acharAlvo()
     local melhor, melhorAng = nil, math.rad(150)
@@ -98,6 +91,7 @@ local function pararLock()
     end)
 end
 
+-- ZERO DELAY SEM SCRIPTABLE
 local function updateCamera()
     if not alvo or not alvo.Parent or not temVida(alvo) then pararLock(); return end
     local p = pegarParte(alvo)
@@ -110,8 +104,14 @@ local function updateCamera()
             local cabeca = alvo:FindFirstChild("Head")
             if cabeca then miraPos = cabeca.Position end
         end
-        local lookAtCF = CFrame.lookAt(camera.CFrame.Position, miraPos)
-        camera.CFrame = lookAtCF * CFrame.Angles(math.rad(pitchOffset), 0, 0)
+        
+        -- Mantém a câmera no modo Custom (não buga o jogo)
+        if camera.CameraType ~= Enum.CameraType.Custom then
+            camera.CameraType = Enum.CameraType.Custom
+        end
+        
+        -- Cola a câmera no alvo instantaneamente
+        camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
 end
 
@@ -121,16 +121,24 @@ local function toggleLock()
         if not t then return end
         alvo = t; ativo = true
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        
+        if h then h.AutoRotate = false end -- Desliga o giro automático
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            gyro.P = 100000; gyro.D = 1000; gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            -- FORÇA MÁXIMA PRA GIRAR NA HORA (ZERO DELAY)
+            gyro.P = math.huge
+            gyro.D = math.huge
+            gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            gyro.CFrame = CFrame.lookAt(root.Position, t.PrimaryPart and t.PrimaryPart.Position or root.Position)
         end
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
 end
 
+-- (O resto do código continua exatamente igual: ESP, Interface, Botões, Controle)
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
@@ -220,7 +228,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-60,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.5"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.7"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -294,11 +302,9 @@ closeBtn.MouseButton1Click:Connect(function()
     espGui:Destroy()
 end)
 
--- CONTROLE COM A NOVA LÓGICA DE COMBOS
 UIS.InputBegan:Connect(function(input, gp)
     if gp then return end
     local key = input.KeyCode
-
     if key == Enum.KeyCode.ButtonR1 then
         isRB = true
         if isRT and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
@@ -311,18 +317,10 @@ UIS.InputBegan:Connect(function(input, gp)
     elseif key == Enum.KeyCode.ButtonL2 then
         isLT = true
         if isLB and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
-        
-    -- AQUI O D-PAD SÓ FUNCIONA SE O RB ESTIVER SEGURADO
     elseif key == Enum.KeyCode.DPadRight then
-        if isRB then
-            pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0))
-            AtualizarMenu()
-        end
+        if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end
     elseif key == Enum.KeyCode.DPadDown then
-        if isRB then
-            miraPeito = not miraPeito
-            AtualizarMenu()
-        end
+        if isRB then miraPeito = not miraPeito; AtualizarMenu() end
     end
 end)
 
@@ -336,4 +334,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v17.5 (Combos) carregado!")
+print("Ezek Lock v17.7 (Zero Delay Custom) carregado!")
