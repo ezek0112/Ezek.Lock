@@ -6,7 +6,7 @@ local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
--- RESET DE EMERGÊNCIA
+-- RESET DE EMERGÊNCIA (Limpa qualquer bug anterior)
 pcall(function()
     RunService:UnbindFromRenderStep("EZEK_CAM")
     local char = player.Character
@@ -32,8 +32,7 @@ local ativo, alvo, espAtivo = false, nil, false
 local gyro, hpBar = nil, nil
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, objetos=true}
-local espEl = {}
-local alvosCache = {}
+local espEl, alvosCache = {}, {}
 local bLock, bEsp, bMira, bCam
 local alvoPreview = nil
 local isRB, isRT, isLB, isLT = false, false, false, false
@@ -62,26 +61,34 @@ local function getTipo(m)
     return "objetos"
 end
 
--- CORREÇÃO: Não pega itens do inventário nem ferramentas
+-- CHECAGEM UNIVERSAL (Ignora inventário e o próprio jogador)
 local function checarObjeto(obj)
-    if obj:IsA("Model") and not alvosCache[obj] and not obj:IsA("Tool") and not obj:IsDescendantOf(player.Character) then
-        if temVida(obj) and pegarParte(obj) then
-            alvosCache[obj] = true
-        end
+    if not obj:IsA("Model") then return end
+    if obj == player.Character or obj:IsDescendantOf(player.Character) then return end
+    if not alvosCache[obj] and temVida(obj) and pegarParte(obj) then
+        alvosCache[obj] = true
     end
 end
 
+-- 1. Varredura inicial no mapa
 for _, obj in pairs(workspace:GetDescendants()) do checarObjeto(obj) end
-workspace.DescendantAdded:Connect(function(obj) if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end end)
-workspace.DescendantRemoving:Connect(function(obj) if alvosCache[obj] then alvosCache[obj] = nil end end)
-Players.PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end) end)
+
+-- 2. Monitora novos monstros nascendo
+workspace.DescendantAdded:Connect(function(obj) 
+    if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end 
+end)
+workspace.DescendantRemoving:Connect(function(obj) 
+    if alvosCache[obj] then alvosCache[obj] = nil end 
+end)
+Players.PlayerAdded:Connect(function(p) 
+    p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end) 
+end)
 
 local function acharAlvo()
     local melhor, melhorAng = nil, math.rad(150)
     local cp = camera.CFrame.Position
     local cl = camera.CFrame.LookVector
     for m, _ in pairs(alvosCache) do
-        -- CORREÇÃO: Verifica se o alvo não é você mesmo nem seus itens
         if filtros[getTipo(m)] and temVida(m) and m ~= player.Character and not m:IsDescendantOf(player.Character) then
             local parte = pegarParte(m)
             if parte then
@@ -151,13 +158,10 @@ local function toggleLock()
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            gyro.P = 100000
-            gyro.D = 1000
-            gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            gyro.P = 100000; gyro.D = 1000; gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
         end
         RunService:UnbindFromRenderStep("EZEK_CAM")
-        -- CORREÇÃO: Prioridade máxima na câmera (Value + 100) pra ignorar o script do jogo
-        RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 100, updateCamera)
+        RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
 end
 
@@ -250,7 +254,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-60,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.6"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v18.0"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -324,8 +328,8 @@ closeBtn.MouseButton1Click:Connect(function()
     espGui:Destroy()
 end)
 
+-- CONTROLE UNIVERSAL (Ignora a trava do jogo)
 UIS.InputBegan:Connect(function(input, gp)
-    if gp then return end
     local key = input.KeyCode
     if key == Enum.KeyCode.ButtonR1 then
         isRB = true
@@ -356,4 +360,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v17.6 (Anti-Inventario) carregado!")
+print("Ezek Lock v18.0 (UNIVERSAL) carregado!")
