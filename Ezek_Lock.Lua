@@ -1,4 +1,4 @@
--- EZEK v16.0 (Câmera Normal por Padrão, Inclinação Manual)
+-- EZEK v16.1 (Mobile & PC Fix)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -10,14 +10,14 @@ for _, obj in pairs(player:WaitForChild("PlayerGui"):GetChildren()) do
 end
 pcall(function() RunService:UnbindFromRenderStep("EZEK_CAM") end)
 
-local VERSAO = "v16.0"
+local VERSAO = "v16.1"
 local FOV_GRAUS = 120 
 local ativo, alvo, espAtivo = false, nil, false
 local modoFantasma = true 
 local gyro = nil
 local hpBar = nil
 local miraPeito = false
-local pitchOffset = 0 -- 🔥 AGORA COMEÇA EM 0 (CÂMERA NORMAL)
+local pitchOffset = 0
 local filtros = {players=true, dummies=true, monstros=true, objetos=true}
 local espEl = {}
 local alvosCache = {}
@@ -191,7 +191,6 @@ local function atualizar()
     end
     
     local lookAtCF = CFrame.lookAt(camera.CFrame.Position, miraPos)
-    -- 🔥 APLICA O PITCH (Que começa em 0)
     camera.CFrame = lookAtCF * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     
     updateHPBar()
@@ -200,7 +199,7 @@ end
 local function toggleLock()
     if ativo then pararLock() else
         local t = acharAlvo()
-        if not t then print("❌ Sem alvo") return end
+        if not t then return end
         alvo = t; ativo = true
         criarHPBar(t)
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -315,7 +314,7 @@ end)
 local sg = Instance.new("ScreenGui", player.PlayerGui)
 sg.Name = "EZEK_GUI_v16"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
-main.Size = UDim2.new(0, 200, 0, 470); main.Position = UDim2.new(0, 15, 0, 60)
+main.Size = UDim2.new(0, 200, 0, 450); main.Position = UDim2.new(0, 15, 0, 60)
 main.BackgroundColor3 = Color3.fromRGB(20,20,25); main.BorderSizePixel = 0; main.Active = true
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
@@ -427,4 +426,5 @@ floatingBtn.Visible = false
 Instance.new("UICorner", floatingBtn).CornerRadius = UDim.new(1,0)
 
 local function drag(f,h)
-    h = h or f; l
+    h = h or f; local dr, ds, sp
+    h.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == En
