@@ -15,13 +15,12 @@ local gyro, hpBar = nil, nil
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, objetos=true}
 local espEl = {}
-local alvosCache = {} -- Dicionário de alvos
+local alvosCache = {}
 local bLock, bEsp, bMira, bCam
 local alvoPreview = nil
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
--- FUNÇÕES DE VIDA
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
     if h then return h.Health, h.MaxHealth end
@@ -45,7 +44,6 @@ local function getTipo(m)
     return "objetos"
 end
 
--- TECNOLOGIA DE CACHE INSTANTÂNEO (Sem varredura em loop)
 local function checarObjeto(obj)
     if obj:IsA("Model") and not alvosCache[obj] then
         if temVida(obj) and pegarParte(obj) then
@@ -54,31 +52,16 @@ local function checarObjeto(obj)
     end
 end
 
--- 1. Varredura Relâmpago (Só roda uma vez quando o script abre)
-for _, obj in pairs(workspace:GetDescendants()) do
-    checarObjeto(obj)
-end
+for _, obj in pairs(workspace:GetDescendants()) do checarObjeto(obj) end
 
--- 2. Eventos: O jogo avisa o script quando algo nasce ou morre
 workspace.DescendantAdded:Connect(function(obj)
-    if obj:IsA("Model") then
-        -- Espera 1 segundo pro Roblox carregar a vida do monstro antes de checar
-        task.wait(0.5) 
-        checarObjeto(obj)
-    end
+    if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end
 end)
-
 workspace.DescendantRemoving:Connect(function(obj)
-    if alvosCache[obj] then
-        alvosCache[obj] = nil
-    end
+    if alvosCache[obj] then alvosCache[obj] = nil end
 end)
-
 Players.PlayerAdded:Connect(function(p)
-    p.CharacterAdded:Connect(function(char)
-        task.wait(1)
-        checarObjeto(char)
-    end)
+    p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end)
 end)
 
 local function acharAlvo()
@@ -237,7 +220,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-60,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.4"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v17.5"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -311,36 +294,46 @@ closeBtn.MouseButton1Click:Connect(function()
     espGui:Destroy()
 end)
 
+-- CONTROLE COM A NOVA LÓGICA DE COMBOS
 UIS.InputBegan:Connect(function(input, gp)
     if gp then return end
-    if input.KeyCode == Enum.KeyCode.ButtonR1 then
+    local key = input.KeyCode
+
+    if key == Enum.KeyCode.ButtonR1 then
         isRB = true
         if isRT and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
-    elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
+    elseif key == Enum.KeyCode.ButtonR2 then
         isRT = true
         if isRB and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
-    elseif input.KeyCode == Enum.KeyCode.ButtonL1 then
+    elseif key == Enum.KeyCode.ButtonL1 then
         isLB = true
         if isLT and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
-    elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
+    elseif key == Enum.KeyCode.ButtonL2 then
         isLT = true
         if isLB and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
-    elseif input.KeyCode == Enum.KeyCode.DPadRight then
-        pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0))
-        AtualizarMenu()
-    elseif input.KeyCode == Enum.KeyCode.DPadDown then
-        miraPeito = not miraPeito
-        AtualizarMenu()
+        
+    -- AQUI O D-PAD SÓ FUNCIONA SE O RB ESTIVER SEGURADO
+    elseif key == Enum.KeyCode.DPadRight then
+        if isRB then
+            pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0))
+            AtualizarMenu()
+        end
+    elseif key == Enum.KeyCode.DPadDown then
+        if isRB then
+            miraPeito = not miraPeito
+            AtualizarMenu()
+        end
     end
 end)
 
 UIS.InputEnded:Connect(function(input)
-    if input.KeyCode == Enum.KeyCode.ButtonR1 then isRB = false end
-    if input.KeyCode == Enum.KeyCode.ButtonR2 then isRT = false end
-    if input.KeyCode == Enum.KeyCode.ButtonL1 then isLB = false end
-    if input.KeyCode == Enum.KeyCode.ButtonL2 then isLT = false end
+    local key = input.KeyCode
+    if key == Enum.KeyCode.ButtonR1 then isRB = false end
+    if key == Enum.KeyCode.ButtonR2 then isRT = false end
+    if key == Enum.KeyCode.ButtonL1 then isLB = false end
+    if key == Enum.KeyCode.ButtonL2 then isLT = false end
     if not isRB and not isRT then debounceLock = false end
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v17.4 (Eventos em tempo real) carregado!")
+print("Ezek Lock v17.5 (Combos) carregado!")
