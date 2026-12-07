@@ -416,4 +416,19 @@ UIS.InputBegan:Connect(function(input, gp)
     elseif key == Enum.KeyCode.ButtonR2 then isRT = true; if isRB and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
     elseif key == Enum.KeyCode.ButtonL1 then isLB = true; if isLT and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
     elseif key == Enum.KeyCode.ButtonL2 then isLT = true; if isLB and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
-    elseif key == Enum.KeyCode.DPadRight then if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10
+    elseif key == Enum.KeyCode.DPadRight then if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end
+    elseif key == Enum.KeyCode.DPadDown then if isRB then miraPeito = not miraPeito; AtualizarMenu() end
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    local key = input.KeyCode
+    if key == Enum.KeyCode.ButtonR1 then isRB = false end
+    if key == Enum.KeyCode.ButtonR2 then isRT = false end
+    if key == Enum.KeyCode.ButtonL1 then isLB = false end
+    if key == Enum.KeyCode.ButtonL2 then isLT = false end
+    if not isRB and not isRT then debounceLock = false end
+    if not isLB and not isLT then debounceEsp = false end
+end)
+
+print("Ezek Lock v22.5 (Modernos) carregado!")
