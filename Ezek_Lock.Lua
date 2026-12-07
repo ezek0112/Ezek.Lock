@@ -419,7 +419,7 @@ UIS.InputEnded:Connect(function(input)
     if key == Enum.KeyCode.ButtonR2 then isRT = false end
     if key == Enum.KeyCode.ButtonL1 then isLB = false end
     if key == Enum.KeyCode.ButtonL2 then isLT = false end
-    if not is RB and not isRT then debounceLock = false end
+    if not isRB and not isRT then debounceLock = false end
     if not isLB and not isLT then debounceEsp = false end
 end)
 
