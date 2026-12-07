@@ -15,7 +15,7 @@ pcall(function()
         if h then h.AutoRotate = true; h.PlatformStand = false end
         if root then
             for _, v in pairs(root:GetChildren()) do
-                if v:IsA("BodyGyro") or v:IsA("BodyVelocity") then v:Destroy() end
+                if v:IsA("BodyGyro") or v:IsA("BodyVelocity") or v:IsA("AlignOrientation") then v:Destroy() end
             end
         end
         camera.CameraType = Enum.CameraType.Custom
@@ -28,7 +28,8 @@ for _, obj in pairs(pg:GetChildren()) do
 end
 
 local ativo, alvo, espAtivo = false, nil, false
-local gyro, hpBar = nil, nil
+local gyro, align, att = nil, nil, nil
+local hpBar = nil
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
@@ -44,13 +45,11 @@ local function getVida(m)
     if type(hp) == "number" then return hp, 100 end
     return nil, nil
 end
--- CHECAGEM MAIS FROUXA: Se tem qualquer coisa que parece vida, a gente aceita.
 local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
 
 local function pegarParte(m)
     if not m then return nil end
     if m:IsA("BasePart") then return m end
-    -- Procura qualquer coisa que seja uma peça principal no Vox Seas
     return m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChild("Torso") or m:FindFirstChild("UpperTorso") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
 end
 
@@ -70,7 +69,6 @@ local function checarObjeto(obj)
     if alvosCache[obj] then return end
     
     local parte = pegarParte(obj)
-    -- SE ACHAR UMA PARTE E TIVER VIDA (OU FOR UM NPC/MONSTRO), COLOCA NO CACHE
     if parte and (temVida(obj) or getTipo(obj) == "interagiveis" or obj:FindFirstChildOfClass("Humanoid")) then
         alvosCache[obj] = true
     end
@@ -82,7 +80,7 @@ workspace.DescendantRemoving:Connect(function(obj) if alvosCache[obj] then alvos
 Players.PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end) end)
 
 local function acharAlvo()
-    local melhor, melhorAng = nil, math.rad(180) -- AUMENTEI O FOV PRA 180 (Aceita qualquer coisa na tela)
+    local melhor, melhorAng = nil, math.rad(180)
     local cp = camera.CFrame.Position
     local cl = camera.CFrame.LookVector
     for m, _ in pairs(alvosCache) do
@@ -106,17 +104,42 @@ local function pararLock()
     ativo = false; alvo = nil
     RunService:UnbindFromRenderStep("EZEK_CAM")
     if gyro then gyro:Destroy(); gyro = nil end
+    if align then align:Destroy(); align = nil end
+    if att then att:Destroy(); att = nil end
     if hpBar then hpBar:Destroy(); hpBar = nil end
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-    if h then h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0) end
+    if h then 
+        h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0)
+        h.PlatformStand = false
+    end
     pcall(function()
         camera.CameraType = Enum.CameraType.Custom
         if h then camera.CameraSubject = h end
     end)
 end
 
+-- ANTI-STUN SUAVE (Deixa o ragdoll rolar, mas não deixa travar o movimento)
+local function quebrarStun()
+    local char = player.Character
+    if not char then return end
+    local h = char:FindFirstChildOfClass("Humanoid")
+    if not h then return end
+
+    -- Se o jogo tentar te forçar a sentar, levanta
+    if h.Sit then h.Sit = false end
+    
+    -- Se o jogo tentar te deixar lento (slow), devolve a velocidade
+    if h.WalkSpeed < 16 then h.WalkSpeed = 16 end
+    if h.JumpPower < 50 then h.JumpPower = 50 end
+    
+    -- NÃO força o levantar (GettingUp), deixa o ragdoll agir naturalmente
+end
+
 local function updateCamera()
-    if not alvo or not alvo.Parent or (not temVida(alvo) and getTipo(alvo) ~= "interagiveis" and not alvo:FindFirstChildOfClass("Humanoid")) then pararLock(); return end
+    if not ativo or not alvo or not alvo.Parent or (not temVida(alvo) and getTipo(alvo) ~= "interagiveis" and not alvo:FindFirstChildOfClass("Humanoid")) then pararLock(); return end
+    
+    quebrarStun()
+
     local p = pegarParte(alvo)
     local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     
@@ -130,16 +153,21 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- Giro do corpo seco
-        if gyro then
-            local dir = (miraPos - root.Position)
-            local flatDir = Vector3.new(dir.X, 0, dir.Z)
-            if flatDir.Magnitude > 0.1 then
+        local dir = (miraPos - root.Position)
+        local flatDir = Vector3.new(dir.X, 0, dir.Z)
+        
+        -- Se não estiver ragdollado, puxa o corpo
+        local state = player.Character:FindFirstChildOfClass("Humanoid") and player.Character:FindFirstChildOfClass("Humanoid"):GetState()
+        if flatDir.Magnitude > 0.1 and state ~= Enum.HumanoidStateType.Ragdoll and state ~= Enum.HumanoidStateType.Physics then
+            if align then
+                align.CFrame = CFrame.lookAt(Vector3.zero, flatDir.Unit)
+            end
+            if gyro then
                 gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir.Unit)
             end
         end
         
-        -- Câmera seca
+        -- A câmera continua travada mesmo se estiver no chão
         camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
 end
@@ -155,10 +183,18 @@ local function toggleLock()
         
         if root then
             if gyro then gyro:Destroy() end
+            if align then align:Destroy() end
+            if att then att:Destroy() end
+            
             gyro = Instance.new("BodyGyro", root)
-            gyro.P = 100000 
-            gyro.D = 1000
+            gyro.P = 100000; gyro.D = 1000
             gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            
+            att = Instance.new("Attachment", root)
+            align = Instance.new("AlignOrientation", root)
+            align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+            align.Attachment0 = att
+            align.RigidityEnabled = true
         end
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 100, updateCamera)
@@ -268,7 +304,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-60,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v18.3"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v18.7"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -386,25 +422,4 @@ UIS.InputBegan:Connect(function(input, gp)
         if isRB and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
     elseif key == Enum.KeyCode.ButtonL1 then
         isLB = true
-        if isLT and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
-    elseif key == Enum.KeyCode.ButtonL2 then
-        isLT = true
-        if isLB and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
-    elseif key == Enum.KeyCode.DPadRight then
-        if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end
-    elseif key == Enum.KeyCode.DPadDown then
-        if isRB then miraPeito = not miraPeito; AtualizarMenu() end
-    end
-end)
-
-UIS.InputEnded:Connect(function(input)
-    local key = input.KeyCode
-    if key == Enum.KeyCode.ButtonR1 then isRB = false end
-    if key == Enum.KeyCode.ButtonR2 then isRT = false end
-    if key == Enum.KeyCode.ButtonL1 then isLB = false end
-    if key == Enum.KeyCode.ButtonL2 then isLT = false end
-    if not isRB and not isRT then debounceLock = false end
-    if not isLB and not isLT then debounceEsp = false end
-end)
-
-print("Ezek Lock v18.4 (Caca-Tudo Vox Seas) carregado!")
+        if isLT and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp =
