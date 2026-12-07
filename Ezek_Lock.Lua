@@ -1,37 +1,340 @@
-local P=game:GetService("Players") local R=game:GetService("RunService") local U=game:GetService("UserInputService") local p=P.LocalPlayer local c=workspace.CurrentCamera local pg=p:WaitForChild("PlayerGui",10) if not pg then return end
-pcall(function() R:UnbindFromRenderStep("EZEK_CAM") local ch=p.Character if ch then local h=ch:FindFirstChildOfClass("Humanoid") local r=ch:FindFirstChild("HumanoidRootPart") if h then h.AutoRotate=true h.PlatformStand=false end if r then for _,v in pairs(r:GetChildren()) do if v:IsA("BodyGyro") or v:IsA("BodyVelocity") or v:IsA("AlignOrientation") then v:Destroy() end end end c.CameraType=Enum.CameraType.Custom if h then c.CameraSubject=h end end end)
-for _,o in pairs(pg:GetChildren()) do if o.Name:find("Ezek") or o.Name:find("EZEK") then o:Destroy() end end
-local at,al,es=false,nil,false local gy,ag,at2=nil,nil,nil local mp,po=false,0 local fi={players=true,dummies=true,monstros=true,interagiveis=true,objetos=false} local ee,ac={},{} local bl,be,bm,bc local isRB,isRT,isLB,isLT=false,false,false,false local dl,de=false,false
-local function gv(m) local h=m:FindFirstChildOfClass("Humanoid") if h then return h.Health,h.MaxHealth end local hp=m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") if type(hp)=="number" then return hp,100 end return nil,nil end
-local function tv(m) local hp=gv(m) return hp and hp>0 end
-local function pp(m) if not m then return nil end if m:IsA("BasePart") then return m end return m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChild("Torso") or m:FindFirstChild("UpperTorso") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart") end
-local function gt(m) if P:GetPlayerFromCharacter(m) or (m:IsA("Model") and m:FindFirstChildOfClass("Humanoid")) then return "players" end if m:FindFirstChildOfClass("ProximityPrompt") or m:FindFirstChildOfClass("ClickDetector") then return "interagiveis" end local n=string.lower(m.Name) if n:find("chest") or n:find("item") or n:find("loot") or n:find("coin") or n:find("drop") then return "interagiveis" end if n:find("dummy") or n:find("training") or n:find("test") then return "dummies" end if m:FindFirstChildOfClass("Humanoid") or tv(m) then return "monstros" end return "objetos" end
-local function co(o) if not o:IsA("Model") and not o:IsA("BasePart") then return end if o==p.Character or o:IsDescendantOf(p.Character) then return end if ac[o] then return end local pr=pp(o) if pr and (tv(o) or gt(o)=="interagiveis" or o:FindFirstChildOfClass("Humanoid")) then ac[o]=true end end
-for _,o in pairs(workspace:GetChildren()) do co(o) end workspace.ChildAdded:Connect(function(o) task.wait(0.5) co(o) for _,v in pairs(o:GetDescendants()) do co(v) end end)
-local function aa() local m,ma=nil,math.rad(180) local cp=c.CFrame.Position local cl=c.CFrame.LookVector for x,_ in pairs(ac) do if fi[gt(x)] and (tv(x) or gt(x)=="interagiveis" or x:FindFirstChildOfClass("Humanoid")) and x~=p.Character and not x:IsDescendantOf(p.Character) then local pr=pp(x) if pr then local d=(pr.Position-cp).Magnitude if d>0.5 and d<500 then local dr=(pr.Position-cp).Unit local an=math.acos(math.clamp(cl:Dot(dr),-1,1)) if an<ma then ma=an m=x end end end end end return m end
-local function pl() if not at then return end at=false al=nil R:UnbindFromRenderStep("EZEK_CAM") if gy then gy:Destroy() gy=nil end if ag then ag:Destroy() ag=nil end if at2 then at2:Destroy() at2=nil end local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid") if h then h.AutoRotate=true h.CameraOffset=Vector3.new(0,0,0) h.PlatformStand=false end pcall(function() c.CameraType=Enum.CameraType.Custom if h then c.CameraSubject=h end end) end
-local function qs() local ch=p.Character if not ch then return end local h=ch:FindFirstChildOfClass("Humanoid") if not h then return end if h.Sit then h.Sit=false end if h.WalkSpeed<16 then h.WalkSpeed=16 end if h.JumpPower<50 then h.JumpPower=50 end end
-local function uc() if not at or not al or not al.Parent then pl() return end if not tv(al) and gt(al)~="interagiveis" and not al:FindFirstChildOfClass("Humanoid") then pl() return end qs() local pr=pp(al) local ro=p.Character and p.Character:FindFirstChild("HumanoidRootPart") if pr and ro then local mi=pr.Position if mp then local pe=al:FindFirstChild("UpperTorso") or al:FindFirstChild("Torso") if pe then mi=pe.Position end else local ca=al:FindFirstChild("Head") if ca then mi=ca.Position end end local di=(mi-ro.Position) local fl=Vector3.new(di.X,0,di.Z) local h=p.Character:FindFirstChildOfClass("Humanoid") local st=h and h:GetState() if fl.Magnitude>0.1 and st~=Enum.HumanoidStateType.Ragdoll and st~=Enum.HumanoidStateType.Physics then if ag then ag.CFrame=CFrame.lookAt(Vector3.zero,fl.Unit) end if gy then gy.CFrame=CFrame.lookAt(ro.Position,ro.Position+fl.Unit) end end c.CFrame=CFrame.lookAt(c.CFrame.Position,mi)*CFrame.Angles(math.rad(po),0,0) end end
-local function tl() if at then pl() else local t=aa() if not t then return end al=t at=true local ro=p.Character and p.Character:FindFirstChild("HumanoidRootPart") local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid") if h then h.AutoRotate=false end if ro then if gy then gy:Destroy() end if ag then ag:Destroy() end if at2 then at2:Destroy() end gy=Instance.new("BodyGyro",ro) gy.P=100000 gy.D=1000 gy.MaxTorque=Vector3.new(math.huge,math.huge,math.huge) at2=Instance.new("Attachment",ro) ag=Instance.new("AlignOrientation",ro) ag.Mode=Enum.OrientationAlignmentMode.OneAttachment ag.Attachment0=at2 ag.RigidityEnabled=true end R:UnbindFromRenderStep("EZEK_CAM") R:BindToRenderStep("EZEK_CAM",Enum.RenderPriority.Camera.Value+100,uc) end end
-local eg=Instance.new("ScreenGui",pg) eg.Name="Ezek_ESP" eg.ResetOnSpawn=false eg.IgnoreGuiInset=true
-local pc=Instance.new("Frame",eg) pc.BackgroundTransparency=1 pc.Visible=false pc.AnchorPoint=Vector2.new(0.5,0.5) local ps=Instance.new("UIStroke",pc) ps.Color=Color3.fromRGB(0,255,0) ps.Thickness=2
-local ti=0 R.Heartbeat:Connect(function(dt) ti=ti+dt if ti<0.05 then return end ti=0 if not at then local t=aa() local ap=t if ap and ap.Parent then local pr=pp(ap) if pr then local to=c:WorldToViewportPoint(pr.Position+Vector3.new(0,2.5,0)) local bo=c:WorldToViewportPoint(pr.Position-Vector3.new(0,2.5,0)) if to.Z>0 and bo.Z>0 then local al2=math.abs(to.Y-bo.Y) if al2>5 then pc.Visible=true pc.Size=UDim2.new(0,al2*0.55,0,al2) pc.Position=UDim2.new(0,(to.X+bo.X)/2,0,(to.Y+bo.Y)/2) else pc.Visible=false end else pc.Visible=false end end else pc.Visible=false end else pc.Visible=false end
-if es then for m,d in pairs(ee) do if not m.Parent or not ac[m] then d.c:Destroy() ee[m]=nil end end for m,_ in pairs(ac) do if fi[gt(m)] and (tv(m) or gt(m)=="interagiveis" or m:FindFirstChildOfClass("Humanoid")) and not m:IsDescendantOf(p.Character) then local pr=pp(m) if pr then if not ee[m] then local co2=Instance.new("Frame",eg) co2.BackgroundTransparency=1 co2.AnchorPoint=Vector2.new(0.5,0.5) local s2=Instance.new("UIStroke",co2) local n2=Instance.new("TextLabel",co2) n2.BackgroundTransparency=1 n2.Size=UDim2.new(1,0,0,14) n2.Position=UDim2.new(0,0,0,-16) n2.Font=Enum.Font.GothamBold n2.TextSize=10 n2.TextStrokeTransparency=0 n2.Text=m.Name n2.TextColor3=Color3.fromRGB(0,255,0) local h2=Instance.new("TextLabel",co2) h2.BackgroundTransparency=1 h2.Size=UDim2.new(1,0,0,14) h2.Position=UDim2.new(0,0,1,2) h2.Font=Enum.Font.GothamBold h2.TextSize=10 h2.TextStrokeTransparency=0 h2.TextColor3=Color3.fromRGB(0,255,0) ee[m]={c=co2,s=s2,n=n2,h=h2} end local d=ee[m] local to=c:WorldToViewportPoint(pr.Position+Vector3.new(0,2.5,0)) local bo=c:WorldToViewportPoint(pr.Position-Vector3.new(0,2.5,0)) if to.Z>0 and bo.Z>0 then local al2=math.abs(to.Y-bo.Y) if al2>5 then d.c.Visible=true d.c.Size=UDim2.new(0,al2*0.55,0,al2) d.c.Position=UDim2.new(0,(to.X+bo.X)/2,0,(to.Y+bo.Y)/2) if gt(m)=="interagiveis" then d.s.Color=Color3.fromRGB(0,255,255) else d.s.Color=Color3.fromRGB(0,255,0) end d.s.Transparency=0 d.s.Thickness=2 local hv,hm=gv(m) local di2=math.floor((pr.Position-c.CFrame.Position).Magnitude) if hv then d.h.Text=string.format("%d/%d | %dm",math.floor(hv),math.floor(hm or 100),di2) else d.h.Text=string.format("[OBJ] | %dm",di2) end else d.c.Visible=false end else d.c.Visible=false end end end end end else for m,d in pairs(ee) do d.c:Destroy() end ee={} end end)
-local sg=Instance.new("ScreenGui",pg) sg.Name="Ezek_GUI" sg.ResetOnSpawn=false
-local m2=Instance.new("Frame",sg) m2.Size=UDim2.new(0,200,0,480) m2.Position=UDim2.new(0,15,0,40) m2.BackgroundColor3=Color3.fromRGB(20,20,25) m2.BorderSizePixel=0 m2.Active=true m2.Draggable=true Instance.new("UICorner",m2).CornerRadius=UDim.new(0,10)
-local t2=Instance.new("TextLabel",m2) t2.Size=UDim2.new(1,-60,0,35) t2.Position=UDim2.new(0,10,0,0) t2.BackgroundTransparency=1 t2.Text="Ezek Lock v20.0" t2.TextColor3=Color3.new(1,1,1) t2.Font=Enum.Font.GothamBold t2.TextSize=14 t2.TextXAlignment=Enum.TextXAlignment.Left t2.Parent=m2
-local mb=Instance.new("TextButton",m2) mb.Size=UDim2.new(0,25,0,25) mb.Position=UDim2.new(1,-60,0,5) mb.BackgroundColor3=Color3.fromRGB(45,45,60) mb.Text="-" mb.TextColor3=Color3.new(1,1,1) mb.Font=Enum.Font.GothamBold mb.TextSize=16 Instance.new("UICorner",mb).CornerRadius=UDim.new(0,6)
-local cb=Instance.new("TextButton",m2) cb.Size=UDim2.new(0,25,0,25) cb.Position=UDim2.new(1,-30,0,5) cb.BackgroundColor3=Color3.fromRGB(180,50,50) cb.Text="X" cb.TextColor3=Color3.new(1,1,1) cb.Font=Enum.Font.GothamBold cb.TextSize=14 Instance.new("UICorner",cb).CornerRadius=UDim.new(0,6)
-local tb=Instance.new("Frame",m2) tb.Size=UDim2.new(1,0,0,35) tb.BackgroundColor3=Color3.fromRGB(30,30,40) tb.ZIndex=-1 Instance.new("UICorner",tb).CornerRadius=UDim.new(0,10) tb.Parent=m2
-local cr=Instance.new("TextLabel",m2) cr.Size=UDim2.new(1,0,0,20) cr.Position=UDim2.new(0,0,1,-25) cr.BackgroundTransparency=1 cr.Text="Criado por: Ezek" cr.TextColor3=Color3.fromRGB(150,150,150) cr.Font=Enum.Font.GothamMedium cr.TextSize=11 cr.Parent=m2
-local function mk(txt,y,cb2) local b=Instance.new("TextButton",m2) b.Size=UDim2.new(1,-20,0,35) b.Position=UDim2.new(0,10,0,y) b.BackgroundColor3=Color3.fromRGB(45,45,60) b.Text=txt b.TextColor3=Color3.new(1,1,1) b.Font=Enum.Font.GothamBold b.TextSize=12 Instance.new("UICorner",b).CornerRadius=UDim.new(0,6) b.MouseButton1Click:Connect(cb2) return b end
-local function am() bl.Text=at and "LOCK: ON" or "LOCK: OFF" bl.BackgroundColor3=at and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60) be.Text=es and "ESP: ON" or "ESP: OFF" be.BackgroundColor3=es and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60) bm.Text=mp and "MIRA: PEITO" or "MIRA: CABECA" bc.Text="INCLINACAO: "..tostring(po) end
-bl=mk("LOCK: OFF",45,function() tl() am() end) be=mk("ESP: OFF",90,function() es=not es am() end) bm=mk("MIRA: CABECA",135,function() mp=not mp am() end) bc=mk("INCLINACAO: 0",180,function() po=po==0 and 10 or (po==10 and 20 or (po==20 and -10 or 0)) am() end)
-local ft=Instance.new("TextLabel",m2) ft.Size=UDim2.new(1,-20,0,20) ft.Position=UDim2.new(0,10,0,225) ft.BackgroundTransparency=1 ft.Text="FILTROS DO ESP" ft.TextColor3=Color3.fromRGB(160,160,170) ft.Font=Enum.Font.GothamBold ft.TextSize=11 ft.TextXAlignment=Enum.TextXAlignment.Left ft.Parent=m2
-local function mc(txt,ch,y) local cf=Instance.new("Frame",m2) cf.Size=UDim2.new(1,-20,0,25) cf.Position=UDim2.new(0,10,0,y) cf.BackgroundTransparency=1 local bx=Instance.new("TextButton",cf) bx.Size=UDim2.new(0,20,0,20) bx.Position=UDim2.new(0,0,0,2) bx.BackgroundColor3=fi[ch] and Color3.fromRGB(0,170,90) or Color3.fromRGB(60,60,75) bx.Text=fi[ch] and "X" or "" bx.TextColor3=Color3.new(1,1,1) bx.Font=Enum.Font.GothamBold bx.TextSize=12 Instance.new("UICorner",bx).CornerRadius=UDim.new(0,4) local lb=Instance.new("TextLabel",cf) lb.Size=UDim2.new(1,-26,1,0) lb.Position=UDim2.new(0,26,0,0) lb.BackgroundTransparency=1 lb.Text=txt lb.TextColor3=Color3.new(1,1,1) lb.Font=Enum.Font.GothamMedium lb.TextSize=12 lb.TextXAlignment=Enum.TextXAlignment.Left bx.MouseButton1Click:Connect(function() fi[ch]=not fi[ch] bx.BackgroundColor3=fi[ch] and Color3.fromRGB(0,170,90) or Color3.fromRGB(60,60,75) bx.Text=fi[ch] and "X" or "" end) end
-mc("Players","players",250) mc("Monstros / Boss","monstros",280) mc("Dummies","dummies",310) mc("Interagiveis","interagiveis",340)
-local fb=Instance.new("TextButton",sg) fb.Size=UDim2.new(0,45,0,45) fb.Position=UDim2.new(1,-70,0,20) fb.BackgroundColor3=Color3.fromRGB(30,30,40) fb.Text="Ezek" fb.TextColor3=Color3.fromRGB(0,255,255) fb.Font=Enum.Font.GothamBold fb.TextSize=12 fb.Visible=false Instance.new("UICorner",fb).CornerRadius=UDim.new(1,0)
-mb.MouseButton1Click:Connect(function() m2.Visible=false fb.Visible=true end) fb.MouseButton1Click:Connect(function() m2.Visible=true fb.Visible=false end) cb.MouseButton1Click:Connect(function() pl() for _,m in pairs(ee) do if m.c then m.c:Destroy() end end ee={} if pc then pc:Destroy() end sg:Destroy() eg:Destroy() end)
-U.InputBegan:Connect(function(i,gp) local k=i.KeyCode if k==Enum.KeyCode.ButtonR1 then isRB=true if isRT and not dl then tl() am() dl=true end elseif k==Enum.KeyCode.ButtonR2 then isRT=true if isRB and not dl then tl() am() dl=true end elseif k==Enum.KeyCode.ButtonL1 then isLB=true if isLT and not de then es=not es am() de=true end elseif k==Enum.KeyCode.ButtonL2 then isLT=true if isLB and not de then es=not es am() de=true end elseif k==Enum.KeyCode.DPadRight then if isRB then po=po==0 and 10 or (po==10 and 20 or (po==20 and -10 or 0)) am() end elseif k==Enum.KeyCode.DPadDown then if isRB then mp=not mp am() end end end)
-U.InputEnded:Connect(function(i) local k=i.KeyCode if k==Enum.KeyCode.ButtonR1 then isRB=false end if k==Enum.KeyCode.ButtonR2 then isRT=false end if k==Enum.KeyCode.ButtonL1 then isLB=false end if k==Enum.KeyCode.ButtonL2 then isLT=false end if not isRB and not isRT then dl=false end if not isLB and not isLT then de=false end end)
-print("Ezek Lock v20.0 (Compactado) carregado!")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local pg = player:WaitForChild("PlayerGui", 10)
+if not pg then return end
+
+pcall(function()
+    RunService:UnbindFromRenderStep("EZEK_CAM")
+    local char = player.Character
+    if char then
+        local h = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if h then h.AutoRotate = true; h.PlatformStand = false end
+        if root then
+            for _, v in pairs(root:GetChildren()) do
+                if v:IsA("BodyGyro") or v:IsA("BodyVelocity") or v:IsA("AlignOrientation") then v:Destroy() end
+            end
+        end
+        camera.CameraType = Enum.CameraType.Custom
+        if h then camera.CameraSubject = h end
+    end
+end)
+
+for _, obj in pairs(pg:GetChildren()) do
+    if obj.Name:find("Ezek") or obj.Name:find("EZEK") then obj:Destroy() end
+end
+
+local ativo, alvo, espAtivo = false, nil, false
+local gyro, align, att = nil, nil, nil
+local miraPeito, pitchOffset = false, 0
+local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
+local espEl, alvosCache = {}, {}
+local bLock, bEsp, bMira, bCam
+local isRB, isRT, isLB, isLT = false, false, false, false
+local debounceLock, debounceEsp = false, false
+
+local function getVida(m)
+    local h = m:FindFirstChildOfClass("Humanoid")
+    if h then return h.Health, h.MaxHealth end
+    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") or m:GetAttribute("health")
+    if type(hp) == "number" then return hp, 100 end
+    return nil, nil
+end
+local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
+
+local function pegarParte(m)
+    if not m then return nil end
+    if m:IsA("BasePart") then return m end
+    return m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChild("Torso") or m:FindFirstChild("UpperTorso") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+end
+
+local function getTipo(m)
+    if Players:GetPlayerFromCharacter(m) or (m:IsA("Model") and m:FindFirstChildOfClass("Humanoid")) then return "players" end
+    if m:FindFirstChildOfClass("ProximityPrompt") or m:FindFirstChildOfClass("ClickDetector") then return "interagiveis" end
+    local n = string.lower(m.Name)
+    if n:find("chest") or n:find("item") or n:find("loot") or n:find("coin") or n:find("drop") then return "interagiveis" end
+    if n:find("dummy") or n:find("training") or n:find("test") then return "dummies" end
+    if m:FindFirstChildOfClass("Humanoid") or temVida(m) then return "monstros" end
+    return "objetos"
+end
+
+local function checarObjeto(obj)
+    if not obj:IsA("Model") and not obj:IsA("BasePart") then return end
+    if obj == player.Character or obj:IsDescendantOf(player.Character) then return end
+    if alvosCache[obj] then return end
+    local parte = pegarParte(obj)
+    if parte and (temVida(obj) or getTipo(obj) == "interagiveis" or obj:FindFirstChildOfClass("Humanoid")) then
+        alvosCache[obj] = true
+    end
+end
+
+for _, obj in pairs(workspace:GetChildren()) do checarObjeto(obj) end
+workspace.ChildAdded:Connect(function(obj) 
+    task.wait(0.5)
+    checarObjeto(obj) 
+    for _, v in pairs(obj:GetDescendants()) do checarObjeto(v) end
+end)
+
+local function acharAlvo()
+    local melhor, melhorAng = nil, math.rad(180)
+    local cp = camera.CFrame.Position
+    local cl = camera.CFrame.LookVector
+    for m, _ in pairs(alvosCache) do
+        if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis" or m:FindFirstChildOfClass("Humanoid")) and m ~= player.Character and not m:IsDescendantOf(player.Character) then
+            local parte = pegarParte(m)
+            if parte then
+                local dist = (parte.Position - cp).Magnitude
+                if dist > 0.5 and dist < 500 then 
+                    local dir = (parte.Position - cp).Unit
+                    local ang = math.acos(math.clamp(cl:Dot(dir), -1, 1))
+                    if ang < melhorAng then melhorAng = ang; melhor = m end
+                end
+            end
+        end
+    end
+    return melhor
+end
+
+local function pararLock()
+    if not ativo then return end
+    ativo = false; alvo = nil
+    RunService:UnbindFromRenderStep("EZEK_CAM")
+    if gyro then gyro:Destroy(); gyro = nil end
+    if align then align:Destroy(); align = nil end
+    if att then att:Destroy(); att = nil end
+    local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if h then h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0); h.PlatformStand = false end
+    pcall(function()
+        camera.CameraType = Enum.CameraType.Custom
+        if h then camera.CameraSubject = h end
+    end)
+end
+
+local function quebrarStun()
+    local char = player.Character
+    if not char then return end
+    local h = char:FindFirstChildOfClass("Humanoid")
+    if not h then return end
+    if h.Sit then h.Sit = false end
+    if h.WalkSpeed < 16 then h.WalkSpeed = 16 end
+    if h.JumpPower < 50 then h.JumpPower = 50 end
+end
+
+local function updateCamera()
+    if not ativo or not alvo or not alvo.Parent or (not temVida(alvo) and getTipo(alvo) ~= "interagiveis" and not alvo:FindFirstChildOfClass("Humanoid")) then pararLock(); return end
+    quebrarStun()
+    local p = pegarParte(alvo)
+    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    
+    if p and root then
+        local miraPos = p.Position
+        if miraPeito then
+            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso")
+            if peito then miraPos = peito.Position end
+        else
+            local cabeca = alvo:FindFirstChild("Head")
+            if cabeca then miraPos = cabeca.Position end
+        end
+        
+        local dir = (miraPos - root.Position)
+        local flatDir = Vector3.new(dir.X, 0, dir.Z)
+        
+        local h = player.Character:FindFirstChildOfClass("Humanoid")
+        local state = h and h:GetState()
+        if flatDir.Magnitude > 0.1 and state ~= Enum.HumanoidStateType.Ragdoll and state ~= Enum.HumanoidStateType.Physics then
+            if align then align.CFrame = CFrame.lookAt(Vector3.zero, flatDir.Unit) end
+            if gyro then gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir.Unit) end
+        end
+        
+        camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
+    end
+end
+
+local function toggleLock()
+    if ativo then pararLock() else
+        local t = acharAlvo()
+        if not t then return end
+        alvo = t; ativo = true
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        if h then h.AutoRotate = false end
+        
+        if root then
+            if gyro then gyro:Destroy() end
+            if align then align:Destroy() end
+            if att then att:Destroy() end
+            
+            gyro = Instance.new("BodyGyro", root)
+            gyro.P = 100000; gyro.D = 1000
+            gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            
+            att = Instance.new("Attachment", root)
+            align = Instance.new("AlignOrientation", root)
+            align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+            align.Attachment0 = att
+            align.RigidityEnabled = true
+        end
+        RunService:UnbindFromRenderStep("EZEK_CAM")
+        RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 100, updateCamera)
+    end
+end
+
+local espGui = Instance.new("ScreenGui", pg)
+espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
+
+local timer = 0
+RunService.Heartbeat:Connect(function(dt)
+    timer = timer + dt
+    if timer < 0.05 then return end
+    timer = 0
+
+    if espAtivo then
+        for m, d in pairs(espEl) do
+            if not m.Parent or (not temVida(m) and getTipo(m) ~= "interagiveis" and not m:FindFirstChildOfClass("Humanoid")) or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
+        end
+        for m, _ in pairs(alvosCache) do
+            if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis" or m:FindFirstChildOfClass("Humanoid")) and not m:IsDescendantOf(player.Character) then
+                local p = pegarParte(m)
+                if p then
+                    if not espEl[m] then
+                        local cont = Instance.new("Frame", espGui)
+                        cont.BackgroundTransparency = 1; cont.AnchorPoint = Vector2.new(0.5, 0.5)
+                        local st = Instance.new("UIStroke", cont)
+                        local nm = Instance.new("TextLabel", cont)
+                        nm.BackgroundTransparency = 1; nm.Size = UDim2.new(1,0,0,14); nm.Position = UDim2.new(0,0,0,-16)
+                        nm.Font = Enum.Font.GothamBold; nm.TextSize = 10; nm.TextStrokeTransparency = 0; nm.Text = m.Name
+                        nm.TextColor3 = Color3.fromRGB(0, 255, 0)
+                        
+                        local hp = Instance.new("TextLabel", cont)
+                        hp.BackgroundTransparency = 1; hp.Size = UDim2.new(1,0,0,14); hp.Position = UDim2.new(0,0,1,2)
+                        hp.Font = Enum.Font.GothamBold; hp.TextSize = 10; hp.TextStrokeTransparency = 0
+                        hp.TextColor3 = Color3.fromRGB(0, 255, 0)
+                        
+                        espEl[m] = {cont=cont, st=st, nm=nm, hp=hp}
+                    end
+                    local d = espEl[m]
+                    local top = camera:WorldToViewportPoint(p.Position + Vector3.new(0,2.5,0))
+                    local bot = camera:WorldToViewportPoint(p.Position - Vector3.new(0,2.5,0))
+                    if top.Z > 0 and bot.Z > 0 then
+                        local alt = math.abs(top.Y - bot.Y)
+                        if alt > 5 then
+                            d.cont.Visible = true
+                            d.cont.Size = UDim2.new(0, alt * 0.55, 0, alt)
+                            d.cont.Position = UDim2.new(0, (top.X + bot.X)/2, 0, (top.Y + bot.Y)/2)
+                            
+                            if getTipo(m) == "interagiveis" then
+                                d.st.Color = Color3.fromRGB(0, 255, 255)
+                            else
+                                d.st.Color = Color3.fromRGB(0, 255, 0)
+                            end
+                            d.st.Transparency = 0; d.st.Thickness = 2
+                            
+                            local hVal, hMax = getVida(m)
+                            local dist = math.floor((p.Position - camera.CFrame.Position).Magnitude)
+                            if hVal then 
+                                d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist) 
+                            else
+                                d.hp.Text = string.format("[OBJ] | %dm", dist) 
+                            end
+                        else d.cont.Visible = false end
+                    else d.cont.Visible = false end
+                end
+            end
+        end
+    else
+        for m, d in pairs(espEl) do d.cont:Destroy(); espEl[m] = nil end
+    end
+end)
+
+local sg = Instance.new("ScreenGui", pg)
+sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
+local main = Instance.new("Frame", sg)
+main.Size = UDim2.new(0, 200, 0, 480); main.Position = UDim2.new(0, 15, 0, 40)
+main.BackgroundColor3 = Color3.fromRGB(20,20,25); main.BorderSizePixel = 0; main.Active = true; main.Draggable = true
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1,-60,0,35); title.Position = UDim2.new(0,10,0,0)
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v22.0"
+title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = main
+
+local credit = Instance.new("TextLabel", main)
+credit.Size = UDim2.new(1, 0, 0, 20); credit.Position = UDim2.new(0, 0, 1, -25)
+credit.BackgroundTransparency = 1; credit.Text = "Criado por: Ezek"
+credit.TextColor3 = Color3.fromRGB(150, 150, 150); credit.Font = Enum.Font.GothamMedium; credit.TextSize = 11
+credit.Parent = main
+
+local function mkBtn(txt, y, cb)
+    local b = Instance.new("TextButton", main)
+    b.Size = UDim2.new(1,-20,0,35); b.Position = UDim2.new(0,10,0,y)
+    b.BackgroundColor3 = Color3.fromRGB(45,45,60); b.Text = txt; b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.GothamBold; b.TextSize = 12
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+    b.MouseButton1Click:Connect(cb)
+    return b
+end
+
+local function AtualizarMenu()
+    bLock.Text = ativo and "LOCK: ON" or "LOCK: OFF"
+    bLock.BackgroundColor3 = ativo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
+    bEsp.Text = espAtivo and "ESP: ON" or "ESP: OFF"
+    bEsp.BackgroundColor3 = espAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
+    bMira.Text = miraPeito and "MIRA: PEITO" or "MIRA: CABECA"
+    bCam.Text = "INCLINACAO: " .. tostring(pitchOffset)
+end
+
+bLock = mkBtn("LOCK: OFF", 45, function() toggleLock(); AtualizarMenu() end)
+bEsp = mkBtn("ESP: OFF", 90, function() espAtivo = not espAtivo; AtualizarMenu() end)
+bMira = mkBtn("MIRA: CABECA", 135, function() miraPeito = not miraPeito; AtualizarMenu() end)
+bCam = mkBtn("INCLINACAO: 0", 180, function() pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end)
+
+local function mkCheck(txt, chave, y)
+    local cf = Instance.new("Frame", main)
+    cf.Size = UDim2.new(1,-20,0,25); cf.Position = UDim2.new(0,10,0,y); cf.BackgroundTransparency = 1
+    local box = Instance.new("TextButton", cf)
+    box.Size = UDim2.new(0,20,0,20); box.Position = UDim2.new(0,0,0,2)
+    box.BackgroundColor3 = filtros[chave] and Color3.fromRGB(0,170,90) or Color3.fromRGB(60,60,75)
+    box.Text = filtros[chave] and "X" or ""; box.TextColor3 = Color3.new(1,1,1); box.Font = Enum.Font.GothamBold; box.TextSize = 12
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
+    local lb = Instance.new("TextLabel", cf)
+    lb.Size = UDim2.new(1,-26,1,0); lb.Position = UDim2.new(0,26,0,0); lb.BackgroundTransparency = 1; lb.Text = txt
+    lb.TextColor3 = Color3.new(1,1,1); lb.Font = Enum.Font.GothamMedium; lb.TextSize = 12; lb.TextXAlignment = Enum.TextXAlignment.Left
+    box.MouseButton1Click:Connect(function()
+        filtros[chave] = not filtros[chave]
+        box.BackgroundColor3 = filtros[chave] and Color3.fromRGB(0,170,90) or Color3.fromRGB(60,60,75)
+        box.Text = filtros[chave] and "X" or ""
+    end)
+end
+
+mkCheck("Players", "players", 235)
+mkCheck("Monstros", "monstros", 265)
+mkCheck("Dummies", "dummies", 295)
+mkCheck("Baus/Itens", "interagiveis", 325)
+
+UIS.InputBegan:Connect(function(input, gp)
+    local key = input.KeyCode
+    if key == Enum.KeyCode.ButtonR1 then isRB = true; if isRT and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
+    elseif key == Enum.KeyCode.ButtonR2 then isRT = true; if isRB and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
+    elseif key == Enum.KeyCode.ButtonL1 then isLB = true; if isLT and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
+    elseif key == Enum.KeyCode.ButtonL2 then isLT = true; if isLB and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
+    elseif key == Enum.KeyCode.DPadRight then if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end
+    elseif key == Enum.KeyCode.DPadDown then if isRB then miraPeito = not miraPeito; AtualizarMenu() end
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    local key = input.KeyCode
+    if key == Enum.KeyCode.ButtonR1 then isRB = false end
+    if key == Enum.KeyCode.ButtonR2 then isRT = false end
+    if key == Enum.KeyCode.ButtonL1 then isLB = false end
+    if key == Enum.KeyCode.ButtonL2 then isLT = false end
+    if not isRB and not isRT then debounceLock = false end
+    if not isLB and not isLT then debounceEsp = false end
+end)
+
+print("Ezek Lock v22.0 (Anti-Stun Natural) carregado com sucesso!")
