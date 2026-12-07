@@ -36,29 +36,52 @@ local bLock, bEsp, bMira, bCam
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
+-- VIDA MODERNA (Atributos e Pastas Stats/Values)
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
     if h then return h.Health, h.MaxHealth end
+    
     local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") or m:GetAttribute("health")
     if type(hp) == "number" then return hp, 100 end
+    
+    local stats = m:FindFirstChild("Stats") or m:FindFirstChild("Values")
+    if stats then
+        for _, v in pairs(stats:GetChildren()) do
+            if v.Name == "Health" or v.Name == "HP" or v.Name == "Vida" then
+                if v:IsA("NumberValue") or v:IsA("IntValue") then return v.Value, 100 end
+            end
+        end
+    end
     return nil, nil
 end
 local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
 
+-- PARTES MODERNAS (Hitbox, RootPart, R15)
 local function pegarParte(m)
     if not m then return nil end
     if m:IsA("BasePart") then return m end
-    return m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChild("Torso") or m:FindFirstChild("UpperTorso") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+    return m:FindFirstChild("HumanoidRootPart") 
+        or m:FindFirstChild("Head") 
+        or m:FindFirstChild("UpperTorso") 
+        or m:FindFirstChild("Torso") 
+        or m:FindFirstChild("Hitbox") 
+        or m:FindFirstChild("RootPart") 
+        or m:FindFirstChild("Collision") 
+        or m.PrimaryPart 
+        or m:FindFirstChildWhichIsA("BasePart")
 end
 
--- SEPARAÇÃO PERFEITA DOS TIPOS
 local function getTipo(m)
     if Players:GetPlayerFromCharacter(m) then return "players" end
     local n = string.lower(m.Name)
-    if n:find("dummy") or n:find("training") or n:find("test") then return "dummies" end
-    if m:FindFirstChildOfClass("Humanoid") or temVida(m) then return "monstros" end
+    
     if m:FindFirstChildOfClass("ProximityPrompt") or m:FindFirstChildOfClass("ClickDetector") then return "interagiveis" end
     if n:find("chest") or n:find("item") or n:find("loot") or n:find("coin") or n:find("drop") then return "interagiveis" end
+    
+    if n:find("dummy") or n:find("training") or n:find("test") then return "dummies" end
+    if m:FindFirstChildOfClass("Humanoid") then return "monstros" end
+    
+    if temVida(m) and pegarParte(m) then return "monstros" end
     return "objetos"
 end
 
@@ -79,7 +102,6 @@ workspace.ChildAdded:Connect(function(obj)
     for _, v in pairs(obj:GetDescendants()) do checarObjeto(v) end
 end)
 
--- ACHAR ALVO (SÓ BONECO, NUNCA OBJETO)
 local function acharAlvo()
     local melhor, melhorAng = nil, math.rad(180)
     local cp = camera.CFrame.Position
@@ -87,7 +109,10 @@ local function acharAlvo()
     for m, _ in pairs(alvosCache) do
         local tipo = getTipo(m)
         if tipo ~= "interagiveis" and tipo ~= "objetos" then
-            if filtros[tipo] and temVida(m) and m ~= player.Character and not m:IsDescendantOf(player.Character) then
+            local h = m:FindFirstChildOfClass("Humanoid")
+            local vivo = h and h.Health > 0 or (not h and temVida(m))
+            
+            if vivo and filtros[tipo] and m ~= player.Character and not m:IsDescendantOf(player.Character) then
                 local parte = pegarParte(m)
                 if parte then
                     local dist = (parte.Position - cp).Magnitude
@@ -129,7 +154,7 @@ local function quebrarStun()
 end
 
 local function updateCamera()
-    if not ativo or not alvo or not alvo.Parent or not temVida(alvo) then pararLock(); return end
+    if not ativo or not alvo or not alvo.Parent then pararLock(); return end
     quebrarStun()
     local p = pegarParte(alvo)
     local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -137,7 +162,7 @@ local function updateCamera()
     if p and root then
         local miraPos = p.Position
         if miraPeito then
-            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso")
+            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso") or alvo:FindFirstChild("Hitbox")
             if peito then miraPos = peito.Position end
         else
             local cabeca = alvo:FindFirstChild("Head")
@@ -190,14 +215,10 @@ end
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
--- QUADRADINHO VERDE
 local previewCont = Instance.new("Frame", espGui)
-previewCont.BackgroundTransparency = 1
-previewCont.Visible = false
-previewCont.AnchorPoint = Vector2.new(0.5, 0.5)
+previewCont.BackgroundTransparency = 1; previewCont.Visible = false; previewCont.AnchorPoint = Vector2.new(0.5, 0.5)
 local previewStroke = Instance.new("UIStroke", previewCont)
-previewStroke.Color = Color3.fromRGB(0, 255, 0)
-previewStroke.Thickness = 2
+previewStroke.Color = Color3.fromRGB(0, 255, 0); previewStroke.Thickness = 2
 
 local timer = 0
 RunService.Heartbeat:Connect(function(dt)
@@ -205,7 +226,6 @@ RunService.Heartbeat:Connect(function(dt)
     if timer < 0.05 then return end
     timer = 0
 
-    -- QUADRADINHO VERDE (SÓ APARECE SE ACHAR UM BONECO)
     if not ativo then
         local t = acharAlvo()
         if t and t.Parent then
@@ -219,21 +239,12 @@ RunService.Heartbeat:Connect(function(dt)
                         previewCont.Visible = true
                         previewCont.Size = UDim2.new(0, alt * 0.55, 0, alt)
                         previewCont.Position = UDim2.new(0, (top.X + bot.X)/2, 0, (top.Y + bot.Y)/2)
-                    else
-                        previewCont.Visible = false
-                    end
-                else
-                    previewCont.Visible = false
-                end
+                    else previewCont.Visible = false end
+                else previewCont.Visible = false end
             end
-        else
-            previewCont.Visible = false
-        end
-    else
-        previewCont.Visible = false
-    end
+        else previewCont.Visible = false end
+    else previewCont.Visible = false end
 
-    -- ESP
     if espAtivo then
         for m, d in pairs(espEl) do
             if not m.Parent or (not temVida(m) and getTipo(m) ~= "interagiveis" and not m:FindFirstChildOfClass("Humanoid")) or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
@@ -277,11 +288,8 @@ RunService.Heartbeat:Connect(function(dt)
                             
                             local hVal, hMax = getVida(m)
                             local dist = math.floor((p.Position - camera.CFrame.Position).Magnitude)
-                            if hVal then 
-                                d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist) 
-                            else
-                                d.hp.Text = string.format("[OBJ] | %dm", dist) 
-                            end
+                            if hVal then d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist) 
+                            else d.hp.Text = string.format("[OBJ] | %dm", dist) end
                         else d.cont.Visible = false end
                     else d.cont.Visible = false end
                 end
@@ -301,7 +309,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v22.3"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v22.5"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -408,19 +416,4 @@ UIS.InputBegan:Connect(function(input, gp)
     elseif key == Enum.KeyCode.ButtonR2 then isRT = true; if isRB and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
     elseif key == Enum.KeyCode.ButtonL1 then isLB = true; if isLT and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
     elseif key == Enum.KeyCode.ButtonL2 then isLT = true; if isLB and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
-    elseif key == Enum.KeyCode.DPadRight then if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end
-    elseif key == Enum.KeyCode.DPadDown then if isRB then miraPeito = not miraPeito; AtualizarMenu() end
-    end
-end)
-
-UIS.InputEnded:Connect(function(input)
-    local key = input.KeyCode
-    if key == Enum.KeyCode.ButtonR1 then isRB = false end
-    if key == Enum.KeyCode.ButtonR2 then isRT = false end
-    if key == Enum.KeyCode.ButtonL1 then isLB = false end
-    if key == Enum.KeyCode.ButtonL2 then isLT = false end
-    if not isRB and not isRT then debounceLock = false end
-    if not isLB and not isLT then debounceEsp = false end
-end)
-
-print("Ezek Lock v22.3 (Tudo Pronto) carregado com sucesso!")
+    elseif key == Enum.KeyCode.DPadRight then if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10
