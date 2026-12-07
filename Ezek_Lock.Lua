@@ -36,14 +36,11 @@ local bLock, bEsp, bMira, bCam
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
--- VIDA MODERNA (Atributos e Pastas Stats/Values)
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
     if h then return h.Health, h.MaxHealth end
-    
     local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") or m:GetAttribute("health")
     if type(hp) == "number" then return hp, 100 end
-    
     local stats = m:FindFirstChild("Stats") or m:FindFirstChild("Values")
     if stats then
         for _, v in pairs(stats:GetChildren()) do
@@ -56,63 +53,63 @@ local function getVida(m)
 end
 local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
 
--- PARTES MODERNAS (Hitbox, RootPart, R15)
 local function pegarParte(m)
     if not m then return nil end
     if m:IsA("BasePart") then return m end
-    return m:FindFirstChild("HumanoidRootPart") 
-        or m:FindFirstChild("Head") 
-        or m:FindFirstChild("UpperTorso") 
-        or m:FindFirstChild("Torso") 
-        or m:FindFirstChild("Hitbox") 
-        or m:FindFirstChild("RootPart") 
-        or m:FindFirstChild("Collision") 
-        or m.PrimaryPart 
-        or m:FindFirstChildWhichIsA("BasePart")
+    return m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChild("UpperTorso") or m:FindFirstChild("Torso") or m:FindFirstChild("Hitbox") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
 end
 
 local function getTipo(m)
+    if not m or not m:IsA("Model") then return "objetos" end
+    if m == player.Character or m:IsDescendantOf(player.Character) then return "objetos" end
     if Players:GetPlayerFromCharacter(m) then return "players" end
-    local n = string.lower(m.Name)
     
+    local n = string.lower(m.Name)
     if m:FindFirstChildOfClass("ProximityPrompt") or m:FindFirstChildOfClass("ClickDetector") then return "interagiveis" end
     if n:find("chest") or n:find("item") or n:find("loot") or n:find("coin") or n:find("drop") then return "interagiveis" end
-    
     if n:find("dummy") or n:find("training") or n:find("test") then return "dummies" end
-    if m:FindFirstChildOfClass("Humanoid") then return "monstros" end
-    
+    if m:FindFirstChildOfClass("Humanoid") or m:FindFirstChild("HumanoidRootPart") then return "monstros" end
     if temVida(m) and pegarParte(m) then return "monstros" end
+    
     return "objetos"
 end
 
 local function checarObjeto(obj)
-    if not obj:IsA("Model") and not obj:IsA("BasePart") then return end
+    if not obj:IsA("Model") then return end
     if obj == player.Character or obj:IsDescendantOf(player.Character) then return end
     if alvosCache[obj] then return end
-    local parte = pegarParte(obj)
-    if parte and (temVida(obj) or getTipo(obj) == "interagiveis" or obj:FindFirstChildOfClass("Humanoid")) then
+    
+    local tipo = getTipo(obj)
+    -- SÓ GUARDA NO CACHE SE FOR ÚTIL (Evita lag de partículas e efeitos)
+    if tipo ~= "objetos" then
         alvosCache[obj] = true
     end
 end
 
-for _, obj in pairs(workspace:GetChildren()) do checarObjeto(obj) end
-workspace.ChildAdded:Connect(function(obj) 
-    task.wait(0.5)
-    checarObjeto(obj) 
-    for _, v in pairs(obj:GetDescendants()) do checarObjeto(v) end
+-- VARREDURA EM SEGUNDO PLANO (ZERO LAG NO INÍCIO)
+task.spawn(function()
+    for _, obj in pairs(workspace:GetDescendants()) do
+        checarObjeto(obj)
+        -- Dá uma pausa minúscula a cada 50 objetos pra não engasgar o celular
+        if _ % 50 == 0 then task.wait() end 
+    end
+end)
+
+workspace.DescendantAdded:Connect(function(obj) 
+    if obj:IsA("Model") then 
+        checarObjeto(obj) 
+    end 
 end)
 
 local function acharAlvo()
     local melhor, melhorAng = nil, math.rad(180)
     local cp = camera.CFrame.Position
     local cl = camera.CFrame.LookVector
+    
     for m, _ in pairs(alvosCache) do
         local tipo = getTipo(m)
-        if tipo ~= "interagiveis" and tipo ~= "objetos" then
-            local h = m:FindFirstChildOfClass("Humanoid")
-            local vivo = h and h.Health > 0 or (not h and temVida(m))
-            
-            if vivo and filtros[tipo] and m ~= player.Character and not m:IsDescendantOf(player.Character) then
+        if tipo == "players" or tipo == "monstros" or tipo == "dummies" then
+            if filtros[tipo] and temVida(m) and m ~= player.Character and not m:IsDescendantOf(player.Character) then
                 local parte = pegarParte(m)
                 if parte then
                     local dist = (parte.Position - cp).Magnitude
@@ -223,7 +220,7 @@ previewStroke.Color = Color3.fromRGB(0, 255, 0); previewStroke.Thickness = 2
 local timer = 0
 RunService.Heartbeat:Connect(function(dt)
     timer = timer + dt
-    if timer < 0.05 then return end
+    if timer < 0.05 then return end -- 20 FPS pro visual (Economiza processamento)
     timer = 0
 
     if not ativo then
@@ -247,10 +244,11 @@ RunService.Heartbeat:Connect(function(dt)
 
     if espAtivo then
         for m, d in pairs(espEl) do
-            if not m.Parent or (not temVida(m) and getTipo(m) ~= "interagiveis" and not m:FindFirstChildOfClass("Humanoid")) or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
+            if not m.Parent or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
         end
         for m, _ in pairs(alvosCache) do
-            if filtros[getTipo(m)] and (temVida(m) or getTipo(m) == "interagiveis" or m:FindFirstChildOfClass("Humanoid")) and not m:IsDescendantOf(player.Character) then
+            local tipo = getTipo(m)
+            if filtros[tipo] and (temVida(m) or tipo == "interagiveis" or m:FindFirstChildOfClass("Humanoid")) and not m:IsDescendantOf(player.Character) then
                 local p = pegarParte(m)
                 if p then
                     if not espEl[m] then
@@ -279,7 +277,7 @@ RunService.Heartbeat:Connect(function(dt)
                             d.cont.Size = UDim2.new(0, alt * 0.55, 0, alt)
                             d.cont.Position = UDim2.new(0, (top.X + bot.X)/2, 0, (top.Y + bot.Y)/2)
                             
-                            if getTipo(m) == "interagiveis" then
+                            if tipo == "interagiveis" then
                                 d.st.Color = Color3.fromRGB(0, 255, 255)
                             else
                                 d.st.Color = Color3.fromRGB(0, 255, 0)
@@ -309,7 +307,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v22.5"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v23.1"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -431,4 +429,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v22.5 (Modernos) carregado!")
+print("Ezek Lock v23.1 (Zero Lag) carregado!")
