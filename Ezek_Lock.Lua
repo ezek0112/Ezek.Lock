@@ -1,3 +1,38 @@
+-- ==========================================
+-- BYPASS UNIVERSAL (ANTI-KICK + ANTI-CHEAT)
+-- ==========================================
+local bypassPlayer = game:GetService("Players").LocalPlayer
+
+pcall(function()
+    local mt = getrawmetatable(game)
+    local oldNamecall = mt.__namecall
+    setreadonly(mt, false)
+    mt.__namecall = newcclosure(function(self, ...)
+        local method = getnamecallmethod()
+        if method == "Kick" or method == "kick" then
+            return nil
+        end
+        return oldNamecall(self, ...)
+    end)
+    setreadonly(mt, true)
+end)
+
+task.spawn(function()
+    while task.wait(1) do
+        for _, obj in pairs(bypassPlayer:GetDescendants()) do
+            if obj:IsA("LocalScript") or obj:IsA("Script") then
+                local nome = string.lower(obj.Name)
+                if nome:find("anticheat") or nome:find("detect") or nome:find("security") or nome:find("kick") then
+                    pcall(function() obj:Destroy() end)
+                end
+            end
+        end
+    end
+end)
+
+-- ==========================================
+-- EZEK LOCK (BASE v107)
+-- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -5,6 +40,12 @@ local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
+
+-- Proteção de UI
+pcall(function()
+    if gethui then pg = gethui() 
+    elseif syn and syn.protect_gui then pg = game:GetService("CoreGui") end
+end)
 
 pcall(function()
     RunService:UnbindFromRenderStep("EZEK_CAM")
@@ -36,11 +77,11 @@ local bLock, bEsp, bMira, bCam
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
-local VELOCIDADE_CAMERA = 0.9 -- Flick rápido (1 a 2 frames)
-
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
     if h then return h.Health, h.MaxHealth end
+    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida")
+    if type(hp) == "number" then return hp, 100 end
     return nil, nil
 end
 local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
@@ -119,15 +160,23 @@ end
 local function updateCamera()
     if not ativo then return end
     
+    local char = player.Character
+    local h = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not h or not root or h.Health <= 0 then pararLock(); return end
+    
+    -- CORREÇÃO DE CUTSCENE (Bypass do Assassinos 2)
+    if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then
+        return 
+    end
+
     if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
         if novoAlvo then alvo = novoAlvo else pararLock(); return end
     end
     
     local p = pegarParte(alvo)
-    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-    
-    if p and root then
+    if p then
         local miraPos = p.Position
         if miraPeito then
             local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso")
@@ -137,15 +186,10 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- CÂMERA FLICK (ALTA VELOCIDADE)
-        local jitterX = math.random(-5, 5) / 10000
-        local jitterY = math.random(-5, 5) / 10000
-        local targetPos = miraPos + Vector3.new(jitterX, jitterY, 0)
+        -- CÂMERA SECA (VELOCIDADE DA LUZ)
+        camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         
-        local targetCF = CFrame.lookAt(camera.CFrame.Position, targetPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
-        camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_CAMERA)
-        
-        -- BODYGYRO (CORPO GIRANDO JUNTO)
+        -- CORPO VIRA NA HORA (BODYGYRO TALO)
         if gyro then
             local dir = (miraPos - root.Position)
             local flatDir = Vector3.new(dir.X, 0, dir.Z)
@@ -169,11 +213,9 @@ local function toggleLock()
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            
-            -- FORÇA REALISTA PRO BODYGYRO NÃO DETECTAR (Só gira no Y)
-            gyro.P = 15000
-            gyro.D = 800
-            gyro.MaxTorque = Vector3.new(0, 400000, 0) 
+            gyro.P = 100000
+            gyro.D = 1000
+            gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
         end
         
         RunService:UnbindFromRenderStep("EZEK_CAM")
@@ -265,7 +307,6 @@ RunService.Heartbeat:Connect(function(dt)
     end
 end)
 
--- INTERFACE (Mantida igual)
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
@@ -275,7 +316,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v24.3"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v107"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -397,4 +438,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v24.3 (Full Lock + BodyGyro) carregado!")
+print("Ezek Lock v107 (Bypass Edition) carregado!")
