@@ -28,7 +28,7 @@ for _, obj in pairs(pg:GetChildren()) do
 end
 
 local ativo, alvo, espAtivo = false, nil, false
-local gyro, align, att = nil, nil, nil
+local gyro = nil
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
@@ -80,17 +80,14 @@ local function checarObjeto(obj)
     if alvosCache[obj] then return end
     
     local tipo = getTipo(obj)
-    -- SÓ GUARDA NO CACHE SE FOR ÚTIL (Evita lag de partículas e efeitos)
     if tipo ~= "objetos" then
         alvosCache[obj] = true
     end
 end
 
--- VARREDURA EM SEGUNDO PLANO (ZERO LAG NO INÍCIO)
 task.spawn(function()
     for _, obj in pairs(workspace:GetDescendants()) do
         checarObjeto(obj)
-        -- Dá uma pausa minúscula a cada 50 objetos pra não engasgar o celular
         if _ % 50 == 0 then task.wait() end 
     end
 end)
@@ -130,8 +127,6 @@ local function pararLock()
     ativo = false; alvo = nil
     RunService:UnbindFromRenderStep("EZEK_CAM")
     if gyro then gyro:Destroy(); gyro = nil end
-    if align then align:Destroy(); align = nil end
-    if att then att:Destroy(); att = nil end
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if h then h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0); h.PlatformStand = false end
     pcall(function()
@@ -166,16 +161,17 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
+        -- CORPO SÓ GIRA NO EIXO Y (NÃO OLHA PRO CHÃO)
         local dir = (miraPos - root.Position)
         local flatDir = Vector3.new(dir.X, 0, dir.Z)
         
-        local h = player.Character:FindFirstChildOfClass("Humanoid")
-        local state = h and h:GetState()
-        if flatDir.Magnitude > 0.1 and state ~= Enum.HumanoidStateType.Ragdoll and state ~= Enum.HumanoidStateType.Physics then
-            if align then align.CFrame = CFrame.lookAt(Vector3.zero, flatDir.Unit) end
-            if gyro then gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir.Unit) end
+        if flatDir.Magnitude > 0.1 then
+            if gyro then 
+                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir.Unit) 
+            end
         end
         
+        -- A CÂMERA AINDA PODE OLHAR PRA BAIXO/CIMA COM O PITCH
         camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
 end
@@ -191,18 +187,11 @@ local function toggleLock()
         
         if root then
             if gyro then gyro:Destroy() end
-            if align then align:Destroy() end
-            if att then att:Destroy() end
             
             gyro = Instance.new("BodyGyro", root)
             gyro.P = 100000; gyro.D = 1000
-            gyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
-            
-            att = Instance.new("Attachment", root)
-            align = Instance.new("AlignOrientation", root)
-            align.Mode = Enum.OrientationAlignmentMode.OneAttachment
-            align.Attachment0 = att
-            align.RigidityEnabled = true
+            -- AQUI ESTÁ O SEGREDO: SÓ GIRA NO Y, IGNORA X E Z (NÃO DEIXA OLHAR PRO CHÃO)
+            gyro.MaxTorque = Vector3.new(0, math.huge, 0)
         end
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 100, updateCamera)
@@ -220,7 +209,7 @@ previewStroke.Color = Color3.fromRGB(0, 255, 0); previewStroke.Thickness = 2
 local timer = 0
 RunService.Heartbeat:Connect(function(dt)
     timer = timer + dt
-    if timer < 0.05 then return end -- 20 FPS pro visual (Economiza processamento)
+    if timer < 0.05 then return end
     timer = 0
 
     if not ativo then
@@ -307,7 +296,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v23.1"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v23.2"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -429,4 +418,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v23.1 (Zero Lag) carregado!")
+print("Ezek Lock v23.2 (Postura Correta) carregado!")
