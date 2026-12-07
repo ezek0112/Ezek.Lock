@@ -146,7 +146,19 @@ local function quebrarStun()
 end
 
 local function updateCamera()
-    if not ativo or not alvo or not alvo.Parent then pararLock(); return end
+    if not ativo then return end
+    
+    -- SE O ALVO MORRER OU SUMIR, PROCURA O PRÓXIMO NA MESMA HORA
+    if not alvo or not alvo.Parent or not temVida(alvo) then
+        local novoAlvo = acharAlvo()
+        if novoAlvo then
+            alvo = novoAlvo
+        else
+            pararLock() 
+            return
+        end
+    end
+    
     quebrarStun()
     local p = pegarParte(alvo)
     local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -161,7 +173,6 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- CORPO SÓ GIRA NO EIXO Y (NÃO OLHA PRO CHÃO)
         local dir = (miraPos - root.Position)
         local flatDir = Vector3.new(dir.X, 0, dir.Z)
         
@@ -171,7 +182,6 @@ local function updateCamera()
             end
         end
         
-        -- A CÂMERA AINDA PODE OLHAR PRA BAIXO/CIMA COM O PITCH
         camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
     end
 end
@@ -190,7 +200,6 @@ local function toggleLock()
             
             gyro = Instance.new("BodyGyro", root)
             gyro.P = 100000; gyro.D = 1000
-            -- AQUI ESTÁ O SEGREDO: SÓ GIRA NO Y, IGNORA X E Z (NÃO DEIXA OLHAR PRO CHÃO)
             gyro.MaxTorque = Vector3.new(0, math.huge, 0)
         end
         RunService:UnbindFromRenderStep("EZEK_CAM")
@@ -233,7 +242,8 @@ RunService.Heartbeat:Connect(function(dt)
 
     if espAtivo then
         for m, d in pairs(espEl) do
-            if not m.Parent or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
+            -- ADICIONADO: Remove a caixinha se o cara morrer
+            if not m.Parent or not alvosCache[m] or not temVida(m) then d.cont:Destroy(); espEl[m] = nil end
         end
         for m, _ in pairs(alvosCache) do
             local tipo = getTipo(m)
@@ -296,7 +306,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v23.2"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v23.3"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -418,4 +428,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v23.2 (Postura Correta) carregado!")
+print("Ezek Lock v23.3 (Auto-Switch) carregado!")
