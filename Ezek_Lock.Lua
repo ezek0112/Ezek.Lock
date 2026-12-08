@@ -31,7 +31,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- EZEK LOCK (v109 - Player Sync)
+-- EZEK LOCK (v111 - Lock + Stun JJK)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -68,11 +68,12 @@ for _, obj in pairs(pg:GetChildren()) do
 end
 
 local ativo, alvo, espAtivo = false, nil, false
+local antiStunAtivo = true
 local gyro = nil
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
-local bLock, bEsp, bMira, bCam
+local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
@@ -111,7 +112,6 @@ local function checarObjeto(obj)
     if tipo ~= "objetos" then alvosCache[obj] = true end
 end
 
--- VARREDURA INICIAL
 task.spawn(function()
     for _, obj in pairs(workspace:GetDescendants()) do
         checarObjeto(obj)
@@ -119,23 +119,20 @@ task.spawn(function()
     end
 end)
 
--- DETECTA QUANDO UM BONECO OU MONSTRO NASCE
 workspace.DescendantAdded:Connect(function(obj) 
     if obj:IsA("Model") then 
-        task.wait(0.5) -- Espera o Roblox carregar as partes
+        task.wait(0.5)
         checarObjeto(obj) 
     end 
 end)
 
--- DETECTA QUANDO UM PLAYER ENTRA
 Players.PlayerAdded:Connect(function(p)
     p.CharacterAdded:Connect(function(char)
-        task.wait(1) -- Espera o boneco carregar 100%
+        task.wait(1)
         checarObjeto(char)
     end)
 end)
 
--- LOOP DE SEGURANÇA (Garante que ninguém fique de fora)
 task.spawn(function()
     while task.wait(2) do
         for _, p in pairs(Players:GetPlayers()) do
@@ -181,16 +178,25 @@ local function pararLock()
     end)
 end
 
-local function quebrarStun()
+-- STUN QUEBRADO (RODA DENTRO DO LOCK)
+local function quebrarStunJJK()
     local char = player.Character
     if not char then return end
     local h = char:FindFirstChildOfClass("Humanoid")
     if not h then return end
+
+    -- Tira do estado de ragdoll / physics do Shenanigans
     if h.Sit then h.Sit = false end
+    if h.PlatformStand then h.PlatformStand = false end
+
     local state = h:GetState()
-    if state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.Physics then
+    if state == Enum.HumanoidStateType.Physics or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then
         h:ChangeState(Enum.HumanoidStateType.GettingUp)
     end
+
+    -- Devolve a velocidade se o cara travou ela
+    if h.WalkSpeed <= 0.5 then h.WalkSpeed = 16 end
+    if h.JumpPower <= 0.5 then h.JumpPower = 50 end
 end
 
 local function updateCamera()
@@ -201,11 +207,15 @@ local function updateCamera()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not h or not root or h.Health <= 0 then pararLock(); return end
     
+    -- Pausa Cutscene
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then
         return 
     end
-    
-    quebrarStun()
+
+    -- CHAMA O ANTI-STUN AQUI (Só roda com o Lock ativo)
+    if antiStunAtivo then
+        quebrarStunJJK()
+    end
 
     if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
@@ -346,13 +356,13 @@ end)
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
-main.Size = UDim2.new(0, 200, 0, 480); main.Position = UDim2.new(0, 15, 0, 40)
+main.Size = UDim2.new(0, 200, 0, 520); main.Position = UDim2.new(0, 15, 0, 30)
 main.BackgroundColor3 = Color3.fromRGB(20,20,25); main.BorderSizePixel = 0; main.Active = true; main.Draggable = true
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v109"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v111"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -398,6 +408,8 @@ local function AtualizarMenu()
     bEsp.BackgroundColor3 = espAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
     bMira.Text = miraPeito and "MIRA: PEITO" or "MIRA: CABECA"
     bCam.Text = "INCLINACAO: " .. tostring(pitchOffset)
+    bStun.Text = antiStunAtivo and "STUN NO LOCK: ON" or "STUN NO LOCK: OFF"
+    bStun.BackgroundColor3 = antiStunAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
 end
 
 bLock = mkBtn("LOCK: OFF", 45, function() toggleLock(); AtualizarMenu() end)
@@ -405,8 +417,14 @@ bEsp = mkBtn("ESP: OFF", 90, function() espAtivo = not espAtivo; AtualizarMenu()
 bMira = mkBtn("MIRA: CABECA", 135, function() miraPeito = not miraPeito; AtualizarMenu() end)
 bCam = mkBtn("INCLINACAO: 0", 180, function() pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end)
 
+bStun = mkBtn("STUN NO LOCK: ON", 225, function() 
+    antiStunAtivo = not antiStunAtivo
+    AtualizarMenu() 
+end)
+bStun.BackgroundColor3 = Color3.fromRGB(0,170,90)
+
 local fTit = Instance.new("TextLabel", main)
-fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,225)
+fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,270)
 fTit.BackgroundTransparency = 1; fTit.Text = "FILTROS DO ESP"
 fTit.TextColor3 = Color3.fromRGB(160,160,170); fTit.Font = Enum.Font.GothamBold; fTit.TextSize = 11
 fTit.TextXAlignment = Enum.TextXAlignment.Left
@@ -430,10 +448,10 @@ local function mkCheck(txt, chave, y)
     end)
 end
 
-mkCheck("Players", "players", 250)
-mkCheck("Monstros", "monstros", 280)
-mkCheck("Dummies", "dummies", 310)
-mkCheck("Baus/Itens", "interagiveis", 340)
+mkCheck("Players", "players", 295)
+mkCheck("Monstros", "monstros", 325)
+mkCheck("Dummies", "dummies", 355)
+mkCheck("Baus/Itens", "interagiveis", 385)
 
 local floatingBtn = Instance.new("TextButton", sg)
 floatingBtn.Size = UDim2.new(0, 45, 0, 45); floatingBtn.Position = UDim2.new(1, -70, 0, 20)
@@ -474,4 +492,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v109 (Player Sync) carregado!")
+print("Ezek Lock v111 (Stun no Lock) carregado!")
