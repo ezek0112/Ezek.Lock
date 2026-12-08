@@ -31,7 +31,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- EZEK LOCK (BASE v107)
+-- EZEK LOCK (v108 - Bypass + Anti-Stun)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -41,7 +41,6 @@ local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
--- Proteção de UI
 pcall(function()
     if gethui then pg = gethui() 
     elseif syn and syn.protect_gui then pg = game:GetService("CoreGui") end
@@ -157,6 +156,25 @@ local function pararLock()
     end)
 end
 
+-- FUNÇÃO ANTI-STUN (SUAVE)
+local function quebrarStun()
+    local char = player.Character
+    if not char then return end
+    local h = char:FindFirstChildOfClass("Humanoid")
+    if not h then return end
+    
+    -- Tira do modo sentado (se o jogo usar)
+    if h.Sit then h.Sit = false end
+    
+    -- Se estiver ragdollado, força levantar
+    local state = h:GetState()
+    if state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.Physics then
+        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+    end
+    
+    -- NÃO FORÇA WALKSPEED (Evita Ban no JJK)
+end
+
 local function updateCamera()
     if not ativo then return end
     
@@ -165,10 +183,13 @@ local function updateCamera()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not h or not root or h.Health <= 0 then pararLock(); return end
     
-    -- CORREÇÃO DE CUTSCENE (Bypass do Assassinos 2)
+    -- Pausa Cutscene
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then
         return 
     end
+    
+    -- ATIVA O ANTI-STUN AQUI
+    quebrarStun()
 
     if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
@@ -186,10 +207,10 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- CÂMERA SECA (VELOCIDADE DA LUZ)
+        -- CÂMERA SECA
         camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         
-        -- CORPO VIRA NA HORA (BODYGYRO TALO)
+        -- CORPO VIRA JUNTO
         if gyro then
             local dir = (miraPos - root.Position)
             local flatDir = Vector3.new(dir.X, 0, dir.Z)
@@ -223,6 +244,7 @@ local function toggleLock()
     end
 end
 
+-- INTERFACE
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
@@ -316,7 +338,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v107"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v108"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -438,4 +460,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v107 (Bypass Edition) carregado!")
+print("Ezek Lock v108 (Bypass + Anti-Stun) carregado!")
