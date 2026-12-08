@@ -31,7 +31,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- EZEK LOCK (v108 - Bypass + Anti-Stun)
+-- EZEK LOCK (v109 - Player Sync)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -111,13 +111,38 @@ local function checarObjeto(obj)
     if tipo ~= "objetos" then alvosCache[obj] = true end
 end
 
+-- VARREDURA INICIAL
 task.spawn(function()
     for _, obj in pairs(workspace:GetDescendants()) do
         checarObjeto(obj)
         if _ % 50 == 0 then task.wait() end 
     end
 end)
-workspace.DescendantAdded:Connect(function(obj) if obj:IsA("Model") then checarObjeto(obj) end end)
+
+-- DETECTA QUANDO UM BONECO OU MONSTRO NASCE
+workspace.DescendantAdded:Connect(function(obj) 
+    if obj:IsA("Model") then 
+        task.wait(0.5) -- Espera o Roblox carregar as partes
+        checarObjeto(obj) 
+    end 
+end)
+
+-- DETECTA QUANDO UM PLAYER ENTRA
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(function(char)
+        task.wait(1) -- Espera o boneco carregar 100%
+        checarObjeto(char)
+    end)
+end)
+
+-- LOOP DE SEGURANÇA (Garante que ninguém fique de fora)
+task.spawn(function()
+    while task.wait(2) do
+        for _, p in pairs(Players:GetPlayers()) do
+            if p.Character then checarObjeto(p.Character) end
+        end
+    end
+end)
 
 local function acharAlvo()
     local melhor, melhorAng = nil, math.rad(180)
@@ -156,23 +181,16 @@ local function pararLock()
     end)
 end
 
--- FUNÇÃO ANTI-STUN (SUAVE)
 local function quebrarStun()
     local char = player.Character
     if not char then return end
     local h = char:FindFirstChildOfClass("Humanoid")
     if not h then return end
-    
-    -- Tira do modo sentado (se o jogo usar)
     if h.Sit then h.Sit = false end
-    
-    -- Se estiver ragdollado, força levantar
     local state = h:GetState()
     if state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.Physics then
         h:ChangeState(Enum.HumanoidStateType.GettingUp)
     end
-    
-    -- NÃO FORÇA WALKSPEED (Evita Ban no JJK)
 end
 
 local function updateCamera()
@@ -183,12 +201,10 @@ local function updateCamera()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not h or not root or h.Health <= 0 then pararLock(); return end
     
-    -- Pausa Cutscene
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then
         return 
     end
     
-    -- ATIVA O ANTI-STUN AQUI
     quebrarStun()
 
     if not alvo or not alvo.Parent or not temVida(alvo) then
@@ -207,10 +223,8 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- CÂMERA SECA
         camera.CFrame = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         
-        -- CORPO VIRA JUNTO
         if gyro then
             local dir = (miraPos - root.Position)
             local flatDir = Vector3.new(dir.X, 0, dir.Z)
@@ -338,7 +352,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v108"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v109"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -460,4 +474,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v108 (Bypass + Anti-Stun) carregado!")
+print("Ezek Lock v109 (Player Sync) carregado!")
