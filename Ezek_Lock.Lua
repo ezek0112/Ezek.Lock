@@ -31,7 +31,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- EZEK LOCK (v111 - Lock + Stun JJK)
+-- EZEK LOCK (v112 - Ragdoll Realista)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -178,25 +178,29 @@ local function pararLock()
     end)
 end
 
--- STUN QUEBRADO (RODA DENTRO DO LOCK)
+-- STUN QUEBRADO (SÓ FUNCIONA EM PÉ)
 local function quebrarStunJJK()
     local char = player.Character
     if not char then return end
     local h = char:FindFirstChildOfClass("Humanoid")
     if not h then return end
 
-    -- Tira do estado de ragdoll / physics do Shenanigans
-    if h.Sit then h.Sit = false end
-    if h.PlatformStand then h.PlatformStand = false end
-
     local state = h:GetState()
+    
+    -- SE ESTIVER CAÍDO OU NO RAGDOLL, NÃO FAZ NADA. DEIXA CAIR NATURALMENTE.
     if state == Enum.HumanoidStateType.Physics or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then
-        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        return 
     end
 
-    -- Devolve a velocidade se o cara travou ela
+    -- SÓ CHEGA AQUI SE O CARA TIVER EM PÉ
+    
+    -- Destrava a velocidade se o jogo tentou deixar em 0
     if h.WalkSpeed <= 0.5 then h.WalkSpeed = 16 end
     if h.JumpPower <= 0.5 then h.JumpPower = 50 end
+    
+    -- Se o jogo prendeu sentado ou em pé duro
+    if h.Sit then h.Sit = false end
+    if h.PlatformStand then h.PlatformStand = false end
 end
 
 local function updateCamera()
@@ -212,7 +216,7 @@ local function updateCamera()
         return 
     end
 
-    -- CHAMA O ANTI-STUN AQUI (Só roda com o Lock ativo)
+    -- Chama o anti-stun (que agora respeita o ragdoll)
     if antiStunAtivo then
         quebrarStunJJK()
     end
@@ -362,7 +366,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v111"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v112"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -408,7 +412,7 @@ local function AtualizarMenu()
     bEsp.BackgroundColor3 = espAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
     bMira.Text = miraPeito and "MIRA: PEITO" or "MIRA: CABECA"
     bCam.Text = "INCLINACAO: " .. tostring(pitchOffset)
-    bStun.Text = antiStunAtivo and "STUN NO LOCK: ON" or "STUN NO LOCK: OFF"
+    bStun.Text = antiStunAtivo and "STUN EM PE: ON" or "STUN EM PE: OFF"
     bStun.BackgroundColor3 = antiStunAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
 end
 
@@ -417,7 +421,7 @@ bEsp = mkBtn("ESP: OFF", 90, function() espAtivo = not espAtivo; AtualizarMenu()
 bMira = mkBtn("MIRA: CABECA", 135, function() miraPeito = not miraPeito; AtualizarMenu() end)
 bCam = mkBtn("INCLINACAO: 0", 180, function() pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end)
 
-bStun = mkBtn("STUN NO LOCK: ON", 225, function() 
+bStun = mkBtn("STUN EM PE: ON", 225, function() 
     antiStunAtivo = not antiStunAtivo
     AtualizarMenu() 
 end)
@@ -492,4 +496,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v111 (Stun no Lock) carregado!")
+print("Ezek Lock v112 (Ragdoll Realista) carregado!")
