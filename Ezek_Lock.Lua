@@ -31,7 +31,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- EZEK LOCK (v112 - Ragdoll Realista)
+-- EZEK LOCK (v113 - NPC Catcher)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -80,27 +80,48 @@ local debounceLock, debounceEsp = false, false
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
     if h then return h.Health, h.MaxHealth end
-    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida")
+    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") or m:GetAttribute("health")
     if type(hp) == "number" then return hp, 100 end
+    
+    local stats = m:FindFirstChild("Stats") or m:FindFirstChild("Values")
+    if stats then
+        for _, v in pairs(stats:GetChildren()) do
+            if v.Name == "Health" or v.Name == "HP" or v.Name == "Vida" then
+                if v:IsA("NumberValue") or v:IsA("IntValue") then return v.Value, 100 end
+            end
+        end
+    end
     return nil, nil
 end
 local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
 
+-- MELHORIA: PEGA QUALQUER PARTE DO CORPO
 local function pegarParte(m)
     if not m then return nil end
     if m:IsA("BasePart") then return m end
-    return m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChild("UpperTorso") or m:FindFirstChild("Torso") or m.PrimaryPart
+    return m:FindFirstChild("HumanoidRootPart") 
+        or m:FindFirstChild("Head") 
+        or m:FindFirstChild("UpperTorso") 
+        or m:FindFirstChild("Torso") 
+        or m.PrimaryPart 
+        or m:FindFirstChildWhichIsA("BasePart") 
 end
 
+-- MELHORIA: RECONHECE NPC SEM HUMANOID TRADICIONAL
 local function getTipo(m)
     if not m or not m:IsA("Model") then return "objetos" end
     if m == player.Character or m:IsDescendantOf(player.Character) then return "objetos" end
     if Players:GetPlayerFromCharacter(m) then return "players" end
+    
     local n = string.lower(m.Name)
     if m:FindFirstChildOfClass("ProximityPrompt") or m:FindFirstChildOfClass("ClickDetector") then return "interagiveis" end
-    if n:find("chest") or n:find("item") then return "interagiveis" end
-    if n:find("dummy") then return "dummies" end
-    if m:FindFirstChildOfClass("Humanoid") then return "monstros" end
+    if n:find("chest") or n:find("item") or n:find("loot") then return "interagiveis" end
+    if n:find("dummy") or n:find("training") then return "dummies" end
+    
+    -- AQUI ESTÁ O SEGREDO: Se tem HRP ou Vida, é Monstro, mesmo sem Humanoid!
+    if m:FindFirstChildOfClass("Humanoid") or m:FindFirstChild("HumanoidRootPart") then return "monstros" end
+    if temVida(m) and pegarParte(m) then return "monstros" end
+    
     return "objetos"
 end
 
@@ -112,6 +133,7 @@ local function checarObjeto(obj)
     if tipo ~= "objetos" then alvosCache[obj] = true end
 end
 
+-- VARREDURA PESADA (GARANTE QUE ACHA TUDO NO MAPA)
 task.spawn(function()
     for _, obj in pairs(workspace:GetDescendants()) do
         checarObjeto(obj)
@@ -149,7 +171,8 @@ local function acharAlvo()
     for m, _ in pairs(alvosCache) do
         local tipo = getTipo(m)
         if tipo == "players" or tipo == "monstros" or tipo == "dummies" then
-            if filtros[tipo] and temVida(m) and m ~= player.Character then
+            -- Aqui ele aceita até quem não tem vida se for NPC
+            if filtros[tipo] and (temVida(m) or m:FindFirstChildOfClass("Humanoid")) and m ~= player.Character then
                 local parte = pegarParte(m)
                 if parte then
                     local dist = (parte.Position - cp).Magnitude
@@ -178,27 +201,17 @@ local function pararLock()
     end)
 end
 
--- STUN QUEBRADO (SÓ FUNCIONA EM PÉ)
 local function quebrarStunJJK()
     local char = player.Character
     if not char then return end
     local h = char:FindFirstChildOfClass("Humanoid")
     if not h then return end
-
     local state = h:GetState()
-    
-    -- SE ESTIVER CAÍDO OU NO RAGDOLL, NÃO FAZ NADA. DEIXA CAIR NATURALMENTE.
     if state == Enum.HumanoidStateType.Physics or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then
         return 
     end
-
-    -- SÓ CHEGA AQUI SE O CARA TIVER EM PÉ
-    
-    -- Destrava a velocidade se o jogo tentou deixar em 0
     if h.WalkSpeed <= 0.5 then h.WalkSpeed = 16 end
     if h.JumpPower <= 0.5 then h.JumpPower = 50 end
-    
-    -- Se o jogo prendeu sentado ou em pé duro
     if h.Sit then h.Sit = false end
     if h.PlatformStand then h.PlatformStand = false end
 end
@@ -211,17 +224,13 @@ local function updateCamera()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not h or not root or h.Health <= 0 then pararLock(); return end
     
-    -- Pausa Cutscene
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then
         return 
     end
 
-    -- Chama o anti-stun (que agora respeita o ragdoll)
-    if antiStunAtivo then
-        quebrarStunJJK()
-    end
+    if antiStunAtivo then quebrarStunJJK() end
 
-    if not alvo or not alvo.Parent or not temVida(alvo) then
+    if not alvo or not alvo.Parent or (not temVida(alvo) and not alvo:FindFirstChildOfClass("Humanoid")) then
         local novoAlvo = acharAlvo()
         if novoAlvo then alvo = novoAlvo else pararLock(); return end
     end
@@ -230,7 +239,7 @@ local function updateCamera()
     if p then
         local miraPos = p.Position
         if miraPeito then
-            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso")
+            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso") or alvo:FindFirstChild("HumanoidRootPart")
             if peito then miraPos = peito.Position end
         else
             local cabeca = alvo:FindFirstChild("Head")
@@ -366,7 +375,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v112"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v113"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -453,7 +462,7 @@ local function mkCheck(txt, chave, y)
 end
 
 mkCheck("Players", "players", 295)
-mkCheck("Monstros", "monstros", 325)
+mkCheck("Monstros/NPCs", "monstros", 325)
 mkCheck("Dummies", "dummies", 355)
 mkCheck("Baus/Itens", "interagiveis", 385)
 
@@ -496,4 +505,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v112 (Ragdoll Realista) carregado!")
+print("Ezek Lock v113 (NPC Catcher) carregado!")
