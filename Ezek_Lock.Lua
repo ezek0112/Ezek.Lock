@@ -31,11 +31,12 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- EZEK LOCK (v113 - NPC Catcher)
+-- EZEK LOCK (v114 - Detector Supremo)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
@@ -77,17 +78,19 @@ local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
+-- VIDA INFALÍVEL (PROCURA EM QUALQUER LUGAR)
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
     if h then return h.Health, h.MaxHealth end
-    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") or m:GetAttribute("health")
+    
+    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") or m:GetAttribute("health") or m:GetAttribute("CurrentHealth")
     if type(hp) == "number" then return hp, 100 end
     
-    local stats = m:FindFirstChild("Stats") or m:FindFirstChild("Values")
-    if stats then
-        for _, v in pairs(stats:GetChildren()) do
-            if v.Name == "Health" or v.Name == "HP" or v.Name == "Vida" then
-                if v:IsA("NumberValue") or v:IsA("IntValue") then return v.Value, 100 end
+    for _, v in pairs(m:GetDescendants()) do
+        if v:IsA("NumberValue") or v:IsA("IntValue") then
+            local n = string.lower(v.Name)
+            if n == "health" or n == "hp" or n == "vida" or n == "currenthealth" then
+                return v.Value, 100
             end
         end
     end
@@ -95,11 +98,12 @@ local function getVida(m)
 end
 local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
 
--- MELHORIA: PEGA QUALQUER PARTE DO CORPO
+-- PARTE INFALÍVEL (QUALQUER OSSO OU PEÇA)
 local function pegarParte(m)
     if not m then return nil end
     if m:IsA("BasePart") then return m end
     return m:FindFirstChild("HumanoidRootPart") 
+        or m:FindFirstChild("Root") 
         or m:FindFirstChild("Head") 
         or m:FindFirstChild("UpperTorso") 
         or m:FindFirstChild("Torso") 
@@ -107,7 +111,7 @@ local function pegarParte(m)
         or m:FindFirstChildWhichIsA("BasePart") 
 end
 
--- MELHORIA: RECONHECE NPC SEM HUMANOID TRADICIONAL
+-- CLASSIFICAÇÃO MODERNA (USA TAGS E OSSOS)
 local function getTipo(m)
     if not m or not m:IsA("Model") then return "objetos" end
     if m == player.Character or m:IsDescendantOf(player.Character) then return "objetos" end
@@ -118,8 +122,17 @@ local function getTipo(m)
     if n:find("chest") or n:find("item") or n:find("loot") then return "interagiveis" end
     if n:find("dummy") or n:find("training") then return "dummies" end
     
-    -- AQUI ESTÁ O SEGREDO: Se tem HRP ou Vida, é Monstro, mesmo sem Humanoid!
-    if m:FindFirstChildOfClass("Humanoid") or m:FindFirstChild("HumanoidRootPart") then return "monstros" end
+    -- Se tiver a tag de inimigo (MUITO COMUM EM JOGOS MODERNOS)
+    if CollectionService:HasTag(m, "Enemy") or CollectionService:HasTag(m, "NPC") or CollectionService:HasTag(m, "Monster") or CollectionService:HasTag(m, "Mob") then
+        return "monstros"
+    end
+    
+    -- Se tiver um Humanoid ou um "osso" (Root) e não for player, é monstro
+    if m:FindFirstChildOfClass("Humanoid") or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Root") then 
+        return "monstros" 
+    end
+    
+    -- Se tiver vida (via attribute/value)
     if temVida(m) and pegarParte(m) then return "monstros" end
     
     return "objetos"
@@ -133,11 +146,15 @@ local function checarObjeto(obj)
     if tipo ~= "objetos" then alvosCache[obj] = true end
 end
 
--- VARREDURA PESADA (GARANTE QUE ACHA TUDO NO MAPA)
+-- ESCANEAMENTO INICIAL E CONTÍNUO
 task.spawn(function()
-    for _, obj in pairs(workspace:GetDescendants()) do
-        checarObjeto(obj)
-        if _ % 50 == 0 then task.wait() end 
+    while task.wait(3) do
+        -- Varre o mapa todo a cada 3 segundos (pega NPCs que nasceram ou que foram escondidos)
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("Model") then
+                checarObjeto(obj)
+            end
+        end
     end
 end)
 
@@ -155,14 +172,6 @@ Players.PlayerAdded:Connect(function(p)
     end)
 end)
 
-task.spawn(function()
-    while task.wait(2) do
-        for _, p in pairs(Players:GetPlayers()) do
-            if p.Character then checarObjeto(p.Character) end
-        end
-    end
-end)
-
 local function acharAlvo()
     local melhor, melhorAng = nil, math.rad(180)
     local cp = camera.CFrame.Position
@@ -171,12 +180,12 @@ local function acharAlvo()
     for m, _ in pairs(alvosCache) do
         local tipo = getTipo(m)
         if tipo == "players" or tipo == "monstros" or tipo == "dummies" then
-            -- Aqui ele aceita até quem não tem vida se for NPC
-            if filtros[tipo] and (temVida(m) or m:FindFirstChildOfClass("Humanoid")) and m ~= player.Character then
+            -- Aceita se tiver vivo OU se for um modelo de NPC válido
+            if filtros[tipo] and (temVida(m) or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Root") or m:FindFirstChildOfClass("Humanoid")) and m ~= player.Character then
                 local parte = pegarParte(m)
                 if parte then
                     local dist = (parte.Position - cp).Magnitude
-                    if dist > 0.5 and dist < 500 then 
+                    if dist > 0.5 and dist < 1000 then -- Aumentei a distância pra 1000
                         local dir = (parte.Position - cp).Unit
                         local ang = math.acos(math.clamp(cl:Dot(dir), -1, 1))
                         if ang < melhorAng then melhorAng = ang; melhor = m end
@@ -230,7 +239,7 @@ local function updateCamera()
 
     if antiStunAtivo then quebrarStunJJK() end
 
-    if not alvo or not alvo.Parent or (not temVida(alvo) and not alvo:FindFirstChildOfClass("Humanoid")) then
+    if not alvo or not alvo.Parent or (not temVida(alvo) and not alvo:FindFirstChildOfClass("Humanoid") and not alvo:FindFirstChild("Root")) then
         local novoAlvo = acharAlvo()
         if novoAlvo then alvo = novoAlvo else pararLock(); return end
     end
@@ -239,7 +248,7 @@ local function updateCamera()
     if p then
         local miraPos = p.Position
         if miraPeito then
-            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso") or alvo:FindFirstChild("HumanoidRootPart")
+            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso") or alvo:FindFirstChild("HumanoidRootPart") or alvo:FindFirstChild("Root")
             if peito then miraPos = peito.Position end
         else
             local cabeca = alvo:FindFirstChild("Head")
@@ -281,7 +290,7 @@ local function toggleLock()
     end
 end
 
--- INTERFACE
+-- INTERFACE (MANTIDA)
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
@@ -317,11 +326,11 @@ RunService.Heartbeat:Connect(function(dt)
 
     if espAtivo then
         for m, d in pairs(espEl) do
-            if not m.Parent or not alvosCache[m] or not temVida(m) then d.cont:Destroy(); espEl[m] = nil end
+            if not m.Parent or not alvosCache[m] then d.cont:Destroy(); espEl[m] = nil end
         end
         for m, _ in pairs(alvosCache) do
             local tipo = getTipo(m)
-            if filtros[tipo] and (temVida(m) or tipo == "interagiveis") and not m:IsDescendantOf(player.Character) then
+            if filtros[tipo] and (temVida(m) or tipo == "interagiveis" or m:FindFirstChildOfClass("Humanoid") or m:FindFirstChild("Root")) and not m:IsDescendantOf(player.Character) then
                 local p = pegarParte(m)
                 if p then
                     if not espEl[m] then
@@ -355,7 +364,7 @@ RunService.Heartbeat:Connect(function(dt)
                             local hVal, hMax = getVida(m)
                             local dist = math.floor((p.Position - camera.CFrame.Position).Magnitude)
                             if hVal then d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist) 
-                            else d.hp.Text = string.format("[OBJ] | %dm", dist) end
+                            else d.hp.Text = string.format("[NPC] | %dm", dist) end
                         else d.cont.Visible = false end
                     else d.cont.Visible = false end
                 end
@@ -375,7 +384,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v113"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v114"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -505,4 +514,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v113 (NPC Catcher) carregado!")
+print("Ezek Lock v114 (Ultimate NPC Scan) carregado!")
