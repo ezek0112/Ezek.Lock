@@ -1,37 +1,5 @@
 -- ==========================================
--- BYPASS UNIVERSAL (ANTI-KICK + ANTI-CHEAT)
--- ==========================================
-local bypassPlayer = game:GetService("Players").LocalPlayer
-
-pcall(function()
-    local mt = getrawmetatable(game)
-    local oldNamecall = mt.__namecall
-    setreadonly(mt, false)
-    mt.__namecall = newcclosure(function(self, ...)
-        local method = getnamecallmethod()
-        if method == "Kick" or method == "kick" then
-            return nil
-        end
-        return oldNamecall(self, ...)
-    end)
-    setreadonly(mt, true)
-end)
-
-task.spawn(function()
-    while task.wait(1) do
-        for _, obj in pairs(bypassPlayer:GetDescendants()) do
-            if obj:IsA("LocalScript") or obj:IsA("Script") then
-                local nome = string.lower(obj.Name)
-                if nome:find("anticheat") or nome:find("detect") or nome:find("security") or nome:find("kick") then
-                    pcall(function() obj:Destroy() end)
-                end
-            end
-        end
-    end
-end)
-
--- ==========================================
--- EZEK LOCK (v118 - O COMPLETO)
+-- EZEK LOCK (v119 - Clean Mode)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -382,7 +350,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v118"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v119"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -512,4 +480,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v118 (COMPLETO) carregado com sucesso!")
+print("Ezek Lock v119 (Clean Mode) carregado!")
