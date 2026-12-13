@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v119 - Clean Mode)
+-- EZEK LOCK (v120 - Dash Infinito)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -38,32 +38,23 @@ end
 
 local ativo, alvo, espAtivo = false, nil, false
 local antiStunAtivo = true
+local dashInfinito = false
 local gyro = nil
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
-local bLock, bEsp, bMira, bCam, bStun
+local bLock, bEsp, bMira, bCam, bStun, bDash
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
--- CONFIGURAÇÕES TURBO
 local VELOCIDADE_MIRA = 0.75 
 local FORCA_GIRO = 400000 
 
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
     if h then return h.Health, h.MaxHealth end
-    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida") or m:GetAttribute("health")
+    local hp = m:GetAttribute("Health") or m:GetAttribute("HP") or m:GetAttribute("Vida")
     if type(hp) == "number" then return hp, 100 end
-    
-    local stats = m:FindFirstChild("Stats") or m:FindFirstChild("Values")
-    if stats then
-        for _, v in pairs(stats:GetChildren()) do
-            if v.Name == "Health" or v.Name == "HP" or v.Name == "Vida" then
-                if v:IsA("NumberValue") or v:IsA("IntValue") then return v.Value, 100 end
-            end
-        end
-    end
     return nil, nil
 end
 local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
@@ -71,32 +62,18 @@ local function temVida(m) local hp = getVida(m) return hp and hp > 0 end
 local function pegarParte(m)
     if not m then return nil end
     if m:IsA("BasePart") then return m end
-    return m:FindFirstChild("HumanoidRootPart") 
-        or m:FindFirstChild("Root") 
-        or m:FindFirstChild("Head") 
-        or m:FindFirstChild("UpperTorso") 
-        or m:FindFirstChild("Torso") 
-        or m.PrimaryPart 
-        or m:FindFirstChildWhichIsA("BasePart") 
+    return m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChild("UpperTorso") or m:FindFirstChild("Torso") or m.PrimaryPart
 end
 
 local function getTipo(m)
     if not m or not m:IsA("Model") then return "objetos" end
     if m == player.Character or m:IsDescendantOf(player.Character) then return "objetos" end
     if Players:GetPlayerFromCharacter(m) then return "players" end
-    
     local n = string.lower(m.Name)
     if m:FindFirstChildOfClass("ProximityPrompt") or m:FindFirstChildOfClass("ClickDetector") then return "interagiveis" end
-    if n:find("chest") or n:find("item") or n:find("loot") then return "interagiveis" end
-    if n:find("dummy") or n:find("training") then return "dummies" end
-    
-    if CollectionService:HasTag(m, "Enemy") or CollectionService:HasTag(m, "NPC") or CollectionService:HasTag(m, "Monster") then
-        return "monstros"
-    end
-    
-    if m:FindFirstChildOfClass("Humanoid") or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Root") then return "monstros" end
-    if temVida(m) and pegarParte(m) then return "monstros" end
-    
+    if n:find("chest") or n:find("item") then return "interagiveis" end
+    if n:find("dummy") then return "dummies" end
+    if m:FindFirstChildOfClass("Humanoid") or m:FindFirstChild("HumanoidRootPart") then return "monstros" end
     return "objetos"
 end
 
@@ -108,44 +85,34 @@ local function checarObjeto(obj)
     if tipo ~= "objetos" then alvosCache[obj] = true end
 end
 
--- VARREDURA PESADA
 task.spawn(function()
     while task.wait(3) do
         for _, obj in pairs(workspace:GetDescendants()) do
-            if obj:IsA("Model") then
-                checarObjeto(obj)
-            end
+            if obj:IsA("Model") then checarObjeto(obj) end
         end
     end
 end)
 
 workspace.DescendantAdded:Connect(function(obj) 
-    if obj:IsA("Model") then 
-        task.wait(0.5)
-        checarObjeto(obj) 
-    end 
+    if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end 
 end)
 
 Players.PlayerAdded:Connect(function(p)
-    p.CharacterAdded:Connect(function(char)
-        task.wait(1)
-        checarObjeto(char)
-    end)
+    p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end)
 end)
 
 local function acharAlvo()
     local melhor, melhorAng = nil, math.rad(180)
     local cp = camera.CFrame.Position
     local cl = camera.CFrame.LookVector
-    
     for m, _ in pairs(alvosCache) do
         local tipo = getTipo(m)
         if tipo == "players" or tipo == "monstros" or tipo == "dummies" then
-            if filtros[tipo] and (temVida(m) or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Root") or m:FindFirstChildOfClass("Humanoid")) and m ~= player.Character then
+            if filtros[tipo] and temVida(m) and m ~= player.Character then
                 local parte = pegarParte(m)
                 if parte then
                     local dist = (parte.Position - cp).Magnitude
-                    if dist > 0.5 and dist < 1000 then 
+                    if dist > 0.5 and dist < 500 then 
                         local dir = (parte.Position - cp).Unit
                         local ang = math.acos(math.clamp(cl:Dot(dir), -1, 1))
                         if ang < melhorAng then melhorAng = ang; melhor = m end
@@ -170,36 +137,28 @@ local function pararLock()
     end)
 end
 
-local function quebrarStunJJK()
+local function quebrarStun()
     local char = player.Character
     if not char then return end
     local h = char:FindFirstChildOfClass("Humanoid")
     if not h then return end
     local state = h:GetState()
-    if state == Enum.HumanoidStateType.Physics or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then
-        return 
-    end
+    if state == Enum.HumanoidStateType.Physics or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then return end
     if h.WalkSpeed <= 0.5 then h.WalkSpeed = 16 end
     if h.JumpPower <= 0.5 then h.JumpPower = 50 end
     if h.Sit then h.Sit = false end
-    if h.PlatformStand then h.PlatformStand = false end
 end
 
 local function updateCamera()
     if not ativo then return end
-    
     local char = player.Character
     local h = char and char:FindFirstChildOfClass("Humanoid")
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not h or not root or h.Health <= 0 then pararLock(); return end
-    
-    if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then
-        return 
-    end
+    if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then return end
+    if antiStunAtivo then quebrarStun() end
 
-    if antiStunAtivo then quebrarStunJJK() end
-
-    if not alvo or not alvo.Parent or (not temVida(alvo) and not alvo:FindFirstChildOfClass("Humanoid") and not alvo:FindFirstChild("Root")) then
+    if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
         if novoAlvo then alvo = novoAlvo else pararLock(); return end
     end
@@ -208,18 +167,16 @@ local function updateCamera()
     if p then
         local miraPos = p.Position
         if miraPeito then
-            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso") or alvo:FindFirstChild("HumanoidRootPart") or alvo:FindFirstChild("Root")
+            local peito = alvo:FindFirstChild("UpperTorso") or alvo:FindFirstChild("Torso")
             if peito then miraPos = peito.Position end
         else
             local cabeca = alvo:FindFirstChild("Head")
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- CÂMERA TURBO (Quase Instantânea)
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
         
-        -- BODYGYRO SHIFT LOCK
         if gyro then
             local camLook = camera.CFrame.LookVector
             local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
@@ -235,23 +192,51 @@ local function toggleLock()
         local t = acharAlvo()
         if not t then return end
         alvo = t; ativo = true
-        
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
         if h then h.AutoRotate = false end
-        
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            gyro.P = 3000
-            gyro.D = 500
+            gyro.P = 3000; gyro.D = 500
             gyro.MaxTorque = Vector3.new(0, FORCA_GIRO, 0) 
         end
-        
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
 end
+
+-- ==========================================
+-- NOVA FUNÇÃO: DASH INFINITO
+-- ==========================================
+task.spawn(function()
+    while task.wait(0.1) do
+        if dashInfinito and player.Character then
+            -- Procura cooldowns na GUI do jogador e no personagem
+            for _, obj in pairs(pg:GetDescendants()) do
+                if obj:IsA("NumberValue") or obj:IsA("IntValue") then
+                    local n = string.lower(obj.Name)
+                    if n:find("dash") or n:find("cooldown") or n:find("cd") then
+                        obj.Value = 0
+                    end
+                end
+            end
+            for _, obj in pairs(player.Character:GetDescendants()) do
+                if obj:IsA("NumberValue") or obj:IsA("IntValue") then
+                    local n = string.lower(obj.Name)
+                    if n:find("dash") or n:find("cooldown") or n:find("cd") then
+                        obj.Value = 0
+                    end
+                end
+                -- Se o jogo usar Attributes
+                if obj.Name == "DashCooldown" or obj.Name == "DashCD" then
+                    pcall(function() obj:SetAttribute("DashCooldown", 0) end)
+                end
+            end
+        end
+    end
+end)
+
 
 -- QUADRADINHO VERDE E ESP
 local espGui = Instance.new("ScreenGui", pg)
@@ -289,13 +274,11 @@ RunService.Heartbeat:Connect(function(dt)
 
     if espAtivo then
         for m, d in pairs(espEl) do
-            if not m.Parent or not alvosCache[m] or (not temVida(m) and getTipo(m) ~= "interagiveis" and not m:FindFirstChildOfClass("Humanoid")) then 
-                d.cont:Destroy(); espEl[m] = nil 
-            end
+            if not m.Parent or not alvosCache[m] or not temVida(m) then d.cont:Destroy(); espEl[m] = nil end
         end
         for m, _ in pairs(alvosCache) do
             local tipo = getTipo(m)
-            if filtros[tipo] and (temVida(m) or tipo == "interagiveis" or m:FindFirstChildOfClass("Humanoid") or m:FindFirstChild("Root")) and not m:IsDescendantOf(player.Character) then
+            if filtros[tipo] and (temVida(m) or tipo == "interagiveis") and not m:IsDescendantOf(player.Character) then
                 local p = pegarParte(m)
                 if p then
                     if not espEl[m] then
@@ -329,7 +312,7 @@ RunService.Heartbeat:Connect(function(dt)
                             local hVal, hMax = getVida(m)
                             local dist = math.floor((p.Position - camera.CFrame.Position).Magnitude)
                             if hVal then d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist) 
-                            else d.hp.Text = string.format("[NPC] | %dm", dist) end
+                            else d.hp.Text = string.format("[OBJ] | %dm", dist) end
                         else d.cont.Visible = false end
                     else d.cont.Visible = false end
                 end
@@ -340,48 +323,24 @@ RunService.Heartbeat:Connect(function(dt)
     end
 end)
 
--- INTERFACE COMPLETA
+-- INTERFACE ATUALIZADA
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
-main.Size = UDim2.new(0, 200, 0, 520); main.Position = UDim2.new(0, 15, 0, 30)
+main.Size = UDim2.new(0, 200, 0, 560); main.Position = UDim2.new(0, 15, 0, 20) -- Aumentei o menu
 main.BackgroundColor3 = Color3.fromRGB(20,20,25); main.BorderSizePixel = 0; main.Active = true; main.Draggable = true
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v119"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v120"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
 
-local topBar = Instance.new("Frame", main)
-topBar.Size = UDim2.new(1,0,0,35); topBar.BackgroundColor3 = Color3.fromRGB(30,30,40)
-topBar.ZIndex = -1
-Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 10)
-topBar.Parent = main
-
-local minBtn = Instance.new("TextButton", main)
-minBtn.Size = UDim2.new(0, 25, 0, 25); minBtn.Position = UDim2.new(1, -60, 0, 5)
-minBtn.BackgroundColor3 = Color3.fromRGB(45,45,60); minBtn.Text = "-"; minBtn.TextColor3 = Color3.new(1,1,1)
-minBtn.Font = Enum.Font.GothamBold; minBtn.TextSize = 16
-Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
-
-local closeBtn = Instance.new("TextButton", main)
-closeBtn.Size = UDim2.new(0, 25, 0, 25); closeBtn.Position = UDim2.new(1, -30, 0, 5)
-closeBtn.BackgroundColor3 = Color3.fromRGB(180,50,50); closeBtn.Text = "X"; closeBtn.TextColor3 = Color3.new(1,1,1)
-closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 14
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
-
-local credit = Instance.new("TextLabel", main)
-credit.Size = UDim2.new(1, 0, 0, 20); credit.Position = UDim2.new(0, 0, 1, -25)
-credit.BackgroundTransparency = 1; credit.Text = "Criado por: Ezek"
-credit.TextColor3 = Color3.fromRGB(150, 150, 150); credit.Font = Enum.Font.GothamMedium; credit.TextSize = 11
-credit.Parent = main
-
 local function mkBtn(txt, y, cb)
     local b = Instance.new("TextButton", main)
-    b.Size = UDim2.new(1,-20,0,35); b.Position = UDim2.new(0,10,0,y)
+    b.Size = UDim2.new(1,-20,0,30); b.Position = UDim2.new(0,10,0,y) -- Botões mais finos
     b.BackgroundColor3 = Color3.fromRGB(45,45,60); b.Text = txt; b.TextColor3 = Color3.new(1,1,1)
     b.Font = Enum.Font.GothamBold; b.TextSize = 12
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
@@ -394,25 +353,25 @@ local function AtualizarMenu()
     bLock.BackgroundColor3 = ativo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
     bEsp.Text = espAtivo and "ESP: ON" or "ESP: OFF"
     bEsp.BackgroundColor3 = espAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
-    bMira.Text = miraPeito and "MIRA: PEITO" or "MIRA: CABECA"
-    bCam.Text = "INCLINACAO: " .. tostring(pitchOffset)
     bStun.Text = antiStunAtivo and "STUN EM PE: ON" or "STUN EM PE: OFF"
     bStun.BackgroundColor3 = antiStunAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
+    bDash.Text = dashInfinito and "DASH INF: ON" or "DASH INF: OFF"
+    bDash.BackgroundColor3 = dashInfinito and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
 end
 
-bLock = mkBtn("LOCK: OFF", 45, function() toggleLock(); AtualizarMenu() end)
-bEsp = mkBtn("ESP: OFF", 90, function() espAtivo = not espAtivo; AtualizarMenu() end)
-bMira = mkBtn("MIRA: CABECA", 135, function() miraPeito = not miraPeito; AtualizarMenu() end)
-bCam = mkBtn("INCLINACAO: 0", 180, function() pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end)
+bLock = mkBtn("LOCK: OFF", 40, function() toggleLock(); AtualizarMenu() end)
+bEsp = mkBtn("ESP: OFF", 75, function() espAtivo = not espAtivo; AtualizarMenu() end)
+bMira = mkBtn("MIRA: CABECA", 110, function() miraPeito = not miraPeito; AtualizarMenu() end)
+bStun = mkBtn("STUN EM PE: ON", 145, function() antiStunAtivo = not antiStunAtivo; AtualizarMenu() end)
 
-bStun = mkBtn("STUN EM PE: ON", 225, function() 
-    antiStunAtivo = not antiStunAtivo
+-- BOTÃO DO DASH AQUI
+bDash = mkBtn("DASH INF: OFF", 180, function() 
+    dashInfinito = not dashInfinito
     AtualizarMenu() 
 end)
-bStun.BackgroundColor3 = Color3.fromRGB(0,170,90)
 
 local fTit = Instance.new("TextLabel", main)
-fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,270)
+fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,220)
 fTit.BackgroundTransparency = 1; fTit.Text = "FILTROS DO ESP"
 fTit.TextColor3 = Color3.fromRGB(160,160,170); fTit.Font = Enum.Font.GothamBold; fTit.TextSize = 11
 fTit.TextXAlignment = Enum.TextXAlignment.Left
@@ -436,28 +395,10 @@ local function mkCheck(txt, chave, y)
     end)
 end
 
-mkCheck("Players", "players", 295)
-mkCheck("Monstros/NPCs", "monstros", 325)
-mkCheck("Dummies", "dummies", 355)
-mkCheck("Baus/Itens", "interagiveis", 385)
-
-local floatingBtn = Instance.new("TextButton", sg)
-floatingBtn.Size = UDim2.new(0, 45, 0, 45); floatingBtn.Position = UDim2.new(1, -70, 0, 20)
-floatingBtn.BackgroundColor3 = Color3.fromRGB(30,30,40); floatingBtn.Text = "Ezek"; floatingBtn.TextColor3 = Color3.fromRGB(0,255,255)
-floatingBtn.Font = Enum.Font.GothamBold; floatingBtn.TextSize = 12
-floatingBtn.Visible = false
-Instance.new("UICorner", floatingBtn).CornerRadius = UDim.new(1,0)
-
-minBtn.MouseButton1Click:Connect(function() main.Visible = false; floatingBtn.Visible = true end)
-floatingBtn.MouseButton1Click:Connect(function() main.Visible = true; floatingBtn.Visible = false end)
-closeBtn.MouseButton1Click:Connect(function()
-    pararLock()
-    for _, m in pairs(espEl) do if m.cont then m.cont:Destroy() end end
-    espEl = {}
-    if previewCont then previewCont:Destroy() end
-    sg:Destroy()
-    espGui:Destroy()
-end)
+mkCheck("Players", "players", 245)
+mkCheck("Monstros/NPCs", "monstros", 275)
+mkCheck("Dummies", "dummies", 305)
+mkCheck("Baus/Itens", "interagiveis", 335)
 
 UIS.InputBegan:Connect(function(input, gp)
     local key = input.KeyCode
@@ -465,8 +406,6 @@ UIS.InputBegan:Connect(function(input, gp)
     elseif key == Enum.KeyCode.ButtonR2 then isRT = true; if isRB and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
     elseif key == Enum.KeyCode.ButtonL1 then isLB = true; if isLT and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
     elseif key == Enum.KeyCode.ButtonL2 then isLT = true; if isLB and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
-    elseif key == Enum.KeyCode.DPadRight then if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end
-    elseif key == Enum.KeyCode.DPadDown then if isRB then miraPeito = not miraPeito; AtualizarMenu() end
     end
 end)
 
@@ -480,4 +419,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v119 (Clean Mode) carregado!")
+print("Ezek Lock v120 (Dash Infinito) carregado com sucesso!")
