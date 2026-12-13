@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v124 - Modo Normal Definitivo)
+-- EZEK LOCK (v125 - Com BodyGyro)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -8,6 +8,9 @@ local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
+
+-- Variável do BodyGyro
+local gyro = nil
 
 pcall(function()
     if gethui then pg = gethui() 
@@ -45,6 +48,7 @@ local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
 local VELOCIDADE_MIRA = 0.75 
+local FORCA_GIRO = 400000 
 
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
@@ -124,6 +128,7 @@ local function pararLock()
     if not ativo then return end
     ativo = false; alvo = nil
     RunService:UnbindFromRenderStep("EZEK_CAM")
+    if gyro then gyro:Destroy(); gyro = nil end
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if h then h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0) end
     pcall(function()
@@ -137,7 +142,8 @@ local function updateCamera()
     
     local char = player.Character
     local h = char and char:FindFirstChildOfClass("Humanoid")
-    if not h or h.Health <= 0 then pararLock(); return end
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not h or not root or h.Health <= 0 then pararLock(); return end
     
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then return end
 
@@ -159,6 +165,15 @@ local function updateCamera()
         
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
+        
+        -- AQUI ESTÁ O BODYGYRO DE VOLTA (Shift Lock)
+        if gyro then
+            local camLook = camera.CFrame.LookVector
+            local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
+            if flatLook.Magnitude > 0.1 then
+                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
+            end
+        end
     end
 end
 
@@ -167,6 +182,20 @@ local function toggleLock()
         local t = acharAlvo()
         if not t then return end
         alvo = t; ativo = true
+        
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        if h then h.AutoRotate = false end
+        
+        -- CRIA O BODYGYRO
+        if root then
+            if gyro then gyro:Destroy() end
+            gyro = Instance.new("BodyGyro", root)
+            gyro.P = 3000
+            gyro.D = 500
+            gyro.MaxTorque = Vector3.new(0, FORCA_GIRO, 0) 
+        end
+        
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
@@ -282,7 +311,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v124"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v125"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -412,4 +441,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v124 (Modo Normal) carregado!")
+print("Ezek Lock v125 (Com BodyGyro) carregado!")
