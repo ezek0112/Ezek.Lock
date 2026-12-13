@@ -1,10 +1,9 @@
 -- ==========================================
--- EZEK LOCK (v120 - Dash Infinito)
+-- EZEK LOCK (v121 - Hits Registrados)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
-local CollectionService = game:GetService("CollectionService")
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
@@ -37,18 +36,14 @@ for _, obj in pairs(pg:GetChildren()) do
 end
 
 local ativo, alvo, espAtivo = false, nil, false
-local antiStunAtivo = true
-local dashInfinito = false
-local gyro = nil
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
-local bLock, bEsp, bMira, bCam, bStun, bDash
+local bLock, bEsp, bMira, bCam
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
 local VELOCIDADE_MIRA = 0.75 
-local FORCA_GIRO = 400000 
 
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
@@ -128,7 +123,6 @@ local function pararLock()
     if not ativo then return end
     ativo = false; alvo = nil
     RunService:UnbindFromRenderStep("EZEK_CAM")
-    if gyro then gyro:Destroy(); gyro = nil end
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if h then h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0) end
     pcall(function()
@@ -137,26 +131,15 @@ local function pararLock()
     end)
 end
 
-local function quebrarStun()
-    local char = player.Character
-    if not char then return end
-    local h = char:FindFirstChildOfClass("Humanoid")
-    if not h then return end
-    local state = h:GetState()
-    if state == Enum.HumanoidStateType.Physics or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then return end
-    if h.WalkSpeed <= 0.5 then h.WalkSpeed = 16 end
-    if h.JumpPower <= 0.5 then h.JumpPower = 50 end
-    if h.Sit then h.Sit = false end
-end
-
+-- APENAS A CÂMERA SE MOVE. SEM BODYGYRO. ZERO ANTISTUN NO LOCK.
 local function updateCamera()
     if not ativo then return end
+    
     local char = player.Character
     local h = char and char:FindFirstChildOfClass("Humanoid")
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not h or not root or h.Health <= 0 then pararLock(); return end
+    if not h or h.Health <= 0 then pararLock(); return end
+    
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then return end
-    if antiStunAtivo then quebrarStun() end
 
     if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
@@ -174,16 +157,9 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
+        -- Câmera desliza rápido
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
-        
-        if gyro then
-            local camLook = camera.CFrame.LookVector
-            local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
-            if flatLook.Magnitude > 0.1 then
-                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
-            end
-        end
     end
 end
 
@@ -192,51 +168,12 @@ local function toggleLock()
         local t = acharAlvo()
         if not t then return end
         alvo = t; ativo = true
-        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-        if h then h.AutoRotate = false end
-        if root then
-            if gyro then gyro:Destroy() end
-            gyro = Instance.new("BodyGyro", root)
-            gyro.P = 3000; gyro.D = 500
-            gyro.MaxTorque = Vector3.new(0, FORCA_GIRO, 0) 
-        end
+        
+        -- NÃO CRIA BODYGYRO. DEIXA O JOGO ROTACIONAR SEU CORPO NATURALMENTE.
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
 end
-
--- ==========================================
--- NOVA FUNÇÃO: DASH INFINITO
--- ==========================================
-task.spawn(function()
-    while task.wait(0.1) do
-        if dashInfinito and player.Character then
-            -- Procura cooldowns na GUI do jogador e no personagem
-            for _, obj in pairs(pg:GetDescendants()) do
-                if obj:IsA("NumberValue") or obj:IsA("IntValue") then
-                    local n = string.lower(obj.Name)
-                    if n:find("dash") or n:find("cooldown") or n:find("cd") then
-                        obj.Value = 0
-                    end
-                end
-            end
-            for _, obj in pairs(player.Character:GetDescendants()) do
-                if obj:IsA("NumberValue") or obj:IsA("IntValue") then
-                    local n = string.lower(obj.Name)
-                    if n:find("dash") or n:find("cooldown") or n:find("cd") then
-                        obj.Value = 0
-                    end
-                end
-                -- Se o jogo usar Attributes
-                if obj.Name == "DashCooldown" or obj.Name == "DashCD" then
-                    pcall(function() obj:SetAttribute("DashCooldown", 0) end)
-                end
-            end
-        end
-    end
-end)
-
 
 -- QUADRADINHO VERDE E ESP
 local espGui = Instance.new("ScreenGui", pg)
@@ -323,24 +260,24 @@ RunService.Heartbeat:Connect(function(dt)
     end
 end)
 
--- INTERFACE ATUALIZADA
+-- INTERFACE (Voltou ao normal, sem Dash)
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
-main.Size = UDim2.new(0, 200, 0, 560); main.Position = UDim2.new(0, 15, 0, 20) -- Aumentei o menu
+main.Size = UDim2.new(0, 200, 0, 480); main.Position = UDim2.new(0, 15, 0, 40)
 main.BackgroundColor3 = Color3.fromRGB(20,20,25); main.BorderSizePixel = 0; main.Active = true; main.Draggable = true
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v120"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v121"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
 
 local function mkBtn(txt, y, cb)
     local b = Instance.new("TextButton", main)
-    b.Size = UDim2.new(1,-20,0,30); b.Position = UDim2.new(0,10,0,y) -- Botões mais finos
+    b.Size = UDim2.new(1,-20,0,35); b.Position = UDim2.new(0,10,0,y)
     b.BackgroundColor3 = Color3.fromRGB(45,45,60); b.Text = txt; b.TextColor3 = Color3.new(1,1,1)
     b.Font = Enum.Font.GothamBold; b.TextSize = 12
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
@@ -353,25 +290,15 @@ local function AtualizarMenu()
     bLock.BackgroundColor3 = ativo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
     bEsp.Text = espAtivo and "ESP: ON" or "ESP: OFF"
     bEsp.BackgroundColor3 = espAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
-    bStun.Text = antiStunAtivo and "STUN EM PE: ON" or "STUN EM PE: OFF"
-    bStun.BackgroundColor3 = antiStunAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
-    bDash.Text = dashInfinito and "DASH INF: ON" or "DASH INF: OFF"
-    bDash.BackgroundColor3 = dashInfinito and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
+    bMira.Text = miraPeito and "MIRA: PEITO" or "MIRA: CABECA"
 end
 
-bLock = mkBtn("LOCK: OFF", 40, function() toggleLock(); AtualizarMenu() end)
-bEsp = mkBtn("ESP: OFF", 75, function() espAtivo = not espAtivo; AtualizarMenu() end)
-bMira = mkBtn("MIRA: CABECA", 110, function() miraPeito = not miraPeito; AtualizarMenu() end)
-bStun = mkBtn("STUN EM PE: ON", 145, function() antiStunAtivo = not antiStunAtivo; AtualizarMenu() end)
-
--- BOTÃO DO DASH AQUI
-bDash = mkBtn("DASH INF: OFF", 180, function() 
-    dashInfinito = not dashInfinito
-    AtualizarMenu() 
-end)
+bLock = mkBtn("LOCK: OFF", 45, function() toggleLock(); AtualizarMenu() end)
+bEsp = mkBtn("ESP: OFF", 90, function() espAtivo = not espAtivo; AtualizarMenu() end)
+bMira = mkBtn("MIRA: CABECA", 135, function() miraPeito = not miraPeito; AtualizarMenu() end)
 
 local fTit = Instance.new("TextLabel", main)
-fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,220)
+fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,180)
 fTit.BackgroundTransparency = 1; fTit.Text = "FILTROS DO ESP"
 fTit.TextColor3 = Color3.fromRGB(160,160,170); fTit.Font = Enum.Font.GothamBold; fTit.TextSize = 11
 fTit.TextXAlignment = Enum.TextXAlignment.Left
@@ -395,10 +322,10 @@ local function mkCheck(txt, chave, y)
     end)
 end
 
-mkCheck("Players", "players", 245)
-mkCheck("Monstros/NPCs", "monstros", 275)
-mkCheck("Dummies", "dummies", 305)
-mkCheck("Baus/Itens", "interagiveis", 335)
+mkCheck("Players", "players", 205)
+mkCheck("Monstros", "monstros", 235)
+mkCheck("Dummies", "dummies", 265)
+mkCheck("Baus/Itens", "interagiveis", 295)
 
 UIS.InputBegan:Connect(function(input, gp)
     local key = input.KeyCode
@@ -419,4 +346,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v120 (Dash Infinito) carregado com sucesso!")
+print("Ezek Lock v121 (Hits Registrados) carregado!")
