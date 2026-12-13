@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v121 - Hits Registrados)
+-- EZEK LOCK (v124 - Modo Normal Definitivo)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -36,10 +36,11 @@ for _, obj in pairs(pg:GetChildren()) do
 end
 
 local ativo, alvo, espAtivo = false, nil, false
+local antiStunAtivo = true
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
-local bLock, bEsp, bMira, bCam
+local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
@@ -131,7 +132,6 @@ local function pararLock()
     end)
 end
 
--- APENAS A CÂMERA SE MOVE. SEM BODYGYRO. ZERO ANTISTUN NO LOCK.
 local function updateCamera()
     if not ativo then return end
     
@@ -157,7 +157,6 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- Câmera desliza rápido
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
     end
@@ -168,12 +167,25 @@ local function toggleLock()
         local t = acharAlvo()
         if not t then return end
         alvo = t; ativo = true
-        
-        -- NÃO CRIA BODYGYRO. DEIXA O JOGO ROTACIONAR SEU CORPO NATURALMENTE.
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
 end
+
+-- LOOP DO ANTI-STUN
+task.spawn(function()
+    while task.wait(0.1) do
+        if antiStunAtivo and player.Character then
+            local h = player.Character:FindFirstChildOfClass("Humanoid")
+            if h and h.Health > 0 then
+                if h.WalkSpeed <= 0.5 then h.WalkSpeed = 16 end
+                if h.JumpPower <= 0.5 then h.JumpPower = 50 end
+                if h.Sit then h.Sit = false end
+                if h.PlatformStand then h.PlatformStand = false end
+            end
+        end
+    end
+end)
 
 -- QUADRADINHO VERDE E ESP
 local espGui = Instance.new("ScreenGui", pg)
@@ -260,7 +272,7 @@ RunService.Heartbeat:Connect(function(dt)
     end
 end)
 
--- INTERFACE (Voltou ao normal, sem Dash)
+-- INTERFACE COMPLETA
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
@@ -270,10 +282,34 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v121"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v124"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
+
+local topBar = Instance.new("Frame", main)
+topBar.Size = UDim2.new(1,0,0,35); topBar.BackgroundColor3 = Color3.fromRGB(30,30,40)
+topBar.ZIndex = -1
+Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 10)
+topBar.Parent = main
+
+local minBtn = Instance.new("TextButton", main)
+minBtn.Size = UDim2.new(0, 25, 0, 25); minBtn.Position = UDim2.new(1, -60, 0, 5)
+minBtn.BackgroundColor3 = Color3.fromRGB(45,45,60); minBtn.Text = "-"; minBtn.TextColor3 = Color3.new(1,1,1)
+minBtn.Font = Enum.Font.GothamBold; minBtn.TextSize = 16
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
+
+local closeBtn = Instance.new("TextButton", main)
+closeBtn.Size = UDim2.new(0, 25, 0, 25); closeBtn.Position = UDim2.new(1, -30, 0, 5)
+closeBtn.BackgroundColor3 = Color3.fromRGB(180,50,50); closeBtn.Text = "X"; closeBtn.TextColor3 = Color3.new(1,1,1)
+closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 14
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+local credit = Instance.new("TextLabel", main)
+credit.Size = UDim2.new(1, 0, 0, 20); credit.Position = UDim2.new(0, 0, 1, -25)
+credit.BackgroundTransparency = 1; credit.Text = "Criado por: Ezek"
+credit.TextColor3 = Color3.fromRGB(150, 150, 150); credit.Font = Enum.Font.GothamMedium; credit.TextSize = 11
+credit.Parent = main
 
 local function mkBtn(txt, y, cb)
     local b = Instance.new("TextButton", main)
@@ -291,14 +327,24 @@ local function AtualizarMenu()
     bEsp.Text = espAtivo and "ESP: ON" or "ESP: OFF"
     bEsp.BackgroundColor3 = espAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
     bMira.Text = miraPeito and "MIRA: PEITO" or "MIRA: CABECA"
+    bCam.Text = "INCLINACAO: " .. tostring(pitchOffset)
+    bStun.Text = antiStunAtivo and "STUN EM PE: ON" or "STUN EM PE: OFF"
+    bStun.BackgroundColor3 = antiStunAtivo and Color3.fromRGB(0,170,90) or Color3.fromRGB(45,45,60)
 end
 
 bLock = mkBtn("LOCK: OFF", 45, function() toggleLock(); AtualizarMenu() end)
 bEsp = mkBtn("ESP: OFF", 90, function() espAtivo = not espAtivo; AtualizarMenu() end)
 bMira = mkBtn("MIRA: CABECA", 135, function() miraPeito = not miraPeito; AtualizarMenu() end)
+bCam = mkBtn("INCLINACAO: 0", 180, function() pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end)
+
+bStun = mkBtn("STUN EM PE: ON", 225, function() 
+    antiStunAtivo = not antiStunAtivo
+    AtualizarMenu() 
+end)
+bStun.BackgroundColor3 = Color3.fromRGB(0,170,90)
 
 local fTit = Instance.new("TextLabel", main)
-fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,180)
+fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,270)
 fTit.BackgroundTransparency = 1; fTit.Text = "FILTROS DO ESP"
 fTit.TextColor3 = Color3.fromRGB(160,160,170); fTit.Font = Enum.Font.GothamBold; fTit.TextSize = 11
 fTit.TextXAlignment = Enum.TextXAlignment.Left
@@ -322,10 +368,28 @@ local function mkCheck(txt, chave, y)
     end)
 end
 
-mkCheck("Players", "players", 205)
-mkCheck("Monstros", "monstros", 235)
-mkCheck("Dummies", "dummies", 265)
-mkCheck("Baus/Itens", "interagiveis", 295)
+mkCheck("Players", "players", 295)
+mkCheck("Monstros/NPCs", "monstros", 325)
+mkCheck("Dummies", "dummies", 355)
+mkCheck("Baus/Itens", "interagiveis", 385)
+
+local floatingBtn = Instance.new("TextButton", sg)
+floatingBtn.Size = UDim2.new(0, 45, 0, 45); floatingBtn.Position = UDim2.new(1, -70, 0, 20)
+floatingBtn.BackgroundColor3 = Color3.fromRGB(30,30,40); floatingBtn.Text = "Ezek"; floatingBtn.TextColor3 = Color3.fromRGB(0,255,255)
+floatingBtn.Font = Enum.Font.GothamBold; floatingBtn.TextSize = 12
+floatingBtn.Visible = false
+Instance.new("UICorner", floatingBtn).CornerRadius = UDim.new(1,0)
+
+minBtn.MouseButton1Click:Connect(function() main.Visible = false; floatingBtn.Visible = true end)
+floatingBtn.MouseButton1Click:Connect(function() main.Visible = true; floatingBtn.Visible = false end)
+closeBtn.MouseButton1Click:Connect(function()
+    pararLock()
+    for _, m in pairs(espEl) do if m.cont then m.cont:Destroy() end end
+    espEl = {}
+    if previewCont then previewCont:Destroy() end
+    sg:Destroy()
+    espGui:Destroy()
+end)
 
 UIS.InputBegan:Connect(function(input, gp)
     local key = input.KeyCode
@@ -333,6 +397,8 @@ UIS.InputBegan:Connect(function(input, gp)
     elseif key == Enum.KeyCode.ButtonR2 then isRT = true; if isRB and not debounceLock then toggleLock(); AtualizarMenu(); debounceLock = true end
     elseif key == Enum.KeyCode.ButtonL1 then isLB = true; if isLT and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
     elseif key == Enum.KeyCode.ButtonL2 then isLT = true; if isLB and not debounceEsp then espAtivo = not espAtivo; AtualizarMenu(); debounceEsp = true end
+    elseif key == Enum.KeyCode.DPadRight then if isRB then pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end
+    elseif key == Enum.KeyCode.DPadDown then if isRB then miraPeito = not miraPeito; AtualizarMenu() end
     end
 end)
 
@@ -346,4 +412,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v121 (Hits Registrados) carregado!")
+print("Ezek Lock v124 (Modo Normal) carregado!")
