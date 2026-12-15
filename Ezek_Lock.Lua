@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v125 - Com BodyGyro)
+-- EZEK LOCK (v128 - 360 Graus + HP Bar no Lock)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,8 +9,8 @@ local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
--- Variável do BodyGyro
 local gyro = nil
+local hpBar = nil
 
 pcall(function()
     if gethui then pg = gethui() 
@@ -47,8 +47,9 @@ local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
-local VELOCIDADE_MIRA = 0.75 
-local FORCA_GIRO = 400000 
+local VELOCIDADE_MIRA = 0.75
+local FORCA_GIRO = 400000
+local FOV_ANGULO = math.rad(180) -- 180 = 360 graus ao redor
 
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
@@ -101,8 +102,99 @@ Players.PlayerAdded:Connect(function(p)
     p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end)
 end)
 
+-- ==========================================
+-- HP BAR DO ALVO DO LOCK
+-- ==========================================
+local function removerHPBar()
+    if hpBar and hpBar.Parent then hpBar:Destroy() end
+    hpBar = nil
+end
+
+local function criarHPBar(m)
+    removerHPBar()
+    if not m then return end
+    local root = pegarParte(m)
+    if not root then return end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "EzekTargetHP"
+    bb.Adornee = root
+    bb.Size = UDim2.new(0, 150, 0, 42)
+    bb.StudsOffset = Vector3.new(0, 3, 0)
+    bb.AlwaysOnTop = true
+    bb.Parent = pg
+
+    local nome = Instance.new("TextLabel", bb)
+    nome.Name = "Nome"
+    nome.Size = UDim2.new(1, 0, 0, 14)
+    nome.BackgroundTransparency = 1
+    nome.Text = m.Name
+    nome.TextColor3 = Color3.fromRGB(0, 255, 0)
+    nome.TextStrokeTransparency = 0
+    nome.Font = Enum.Font.GothamBold
+    nome.TextSize = 12
+
+    local bg = Instance.new("Frame", bb)
+    bg.Name = "B"
+    bg.Size = UDim2.new(1, 0, 0, 10)
+    bg.Position = UDim2.new(0, 0, 0, 16)
+    bg.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    bg.BorderSizePixel = 0
+    Instance.new("UICorner", bg).CornerRadius = UDim.new(1, 0)
+
+    local fill = Instance.new("Frame", bg)
+    fill.Name = "F"
+    fill.Size = UDim2.new(1, 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+    fill.BorderSizePixel = 0
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+    local hpText = Instance.new("TextLabel", bb)
+    hpText.Name = "H"
+    hpText.Size = UDim2.new(1, 0, 0, 14)
+    hpText.Position = UDim2.new(0, 0, 0, 27)
+    hpText.BackgroundTransparency = 1
+    hpText.TextColor3 = Color3.fromRGB(0, 255, 0)
+    hpText.TextStrokeTransparency = 0
+    hpText.Font = Enum.Font.GothamBold
+    hpText.TextSize = 11
+
+    hpBar = bb
+end
+
+local function updateHPBar()
+    if not hpBar or not hpBar.Parent or not alvo or not alvo.Parent then return end
+    local root = pegarParte(alvo)
+    if root then hpBar.Adornee = root end
+
+    local hp, mx = getVida(alvo)
+    if not hp then return end
+    local pct = math.clamp(hp / (mx or 100), 0, 1)
+
+    local f = hpBar:FindFirstChild("B") and hpBar.B:FindFirstChild("F")
+    if f then
+        f.Size = UDim2.new(pct, 0, 1, 0)
+        if pct > 0.6 then
+            f.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+        elseif pct > 0.3 then
+            f.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
+        else
+            f.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+        end
+    end
+
+    local hTxt = hpBar:FindFirstChild("H")
+    if hTxt then
+        local dist = math.floor((root.Position - camera.CFrame.Position).Magnitude)
+        hTxt.Text = string.format("%d/%d | %dm", math.floor(hp), math.floor(mx or 100), dist)
+    end
+end
+
+-- ==========================================
+-- ACHAR ALVO: MAIS PROXIMO EM 360 GRAUS
+-- ==========================================
 local function acharAlvo()
-    local melhor, melhorAng = nil, math.rad(180)
+    local melhor, melhorDist = nil, 500
     local cp = camera.CFrame.Position
     local cl = camera.CFrame.LookVector
     for m, _ in pairs(alvosCache) do
@@ -111,11 +203,15 @@ local function acharAlvo()
             if filtros[tipo] and temVida(m) and m ~= player.Character then
                 local parte = pegarParte(m)
                 if parte then
-                    local dist = (parte.Position - cp).Magnitude
-                    if dist > 0.5 and dist < 500 then 
-                        local dir = (parte.Position - cp).Unit
+                    local delta = parte.Position - cp
+                    local dist = delta.Magnitude
+                    if dist > 0.5 and dist < 500 then
+                        local dir = delta.Unit
                         local ang = math.acos(math.clamp(cl:Dot(dir), -1, 1))
-                        if ang < melhorAng then melhorAng = ang; melhor = m end
+                        if ang <= FOV_ANGULO and dist < melhorDist then
+                            melhorDist = dist
+                            melhor = m
+                        end
                     end
                 end
             end
@@ -129,6 +225,7 @@ local function pararLock()
     ativo = false; alvo = nil
     RunService:UnbindFromRenderStep("EZEK_CAM")
     if gyro then gyro:Destroy(); gyro = nil end
+    removerHPBar()
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if h then h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0) end
     pcall(function()
@@ -149,7 +246,13 @@ local function updateCamera()
 
     if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
-        if novoAlvo then alvo = novoAlvo else pararLock(); return end
+        if novoAlvo then 
+            alvo = novoAlvo 
+            criarHPBar(alvo)
+        else 
+            pararLock() 
+            return 
+        end
     end
     
     local p = pegarParte(alvo)
@@ -166,7 +269,6 @@ local function updateCamera()
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
         
-        -- AQUI ESTÁ O BODYGYRO DE VOLTA (Shift Lock)
         if gyro then
             local camLook = camera.CFrame.LookVector
             local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
@@ -175,6 +277,7 @@ local function updateCamera()
             end
         end
     end
+    updateHPBar()
 end
 
 local function toggleLock()
@@ -182,18 +285,18 @@ local function toggleLock()
         local t = acharAlvo()
         if not t then return end
         alvo = t; ativo = true
+        criarHPBar(alvo)
         
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
         if h then h.AutoRotate = false end
         
-        -- CRIA O BODYGYRO
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
             gyro.P = 3000
             gyro.D = 500
-            gyro.MaxTorque = Vector3.new(0, FORCA_GIRO, 0) 
+            gyro.MaxTorque = Vector3.new(0, FORCA_GIRO, 0)
         end
         
         RunService:UnbindFromRenderStep("EZEK_CAM")
@@ -201,7 +304,6 @@ local function toggleLock()
     end
 end
 
--- LOOP DO ANTI-STUN
 task.spawn(function()
     while task.wait(0.1) do
         if antiStunAtivo and player.Character then
@@ -216,7 +318,7 @@ task.spawn(function()
     end
 end)
 
--- QUADRADINHO VERDE E ESP
+-- ESP e Quadradinho Verde
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
@@ -301,7 +403,6 @@ RunService.Heartbeat:Connect(function(dt)
     end
 end)
 
--- INTERFACE COMPLETA
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
@@ -311,7 +412,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v125"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v128"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -441,4 +542,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v125 (Com BodyGyro) carregado!")
+print("Ezek Lock v128 (360 + HPBar no Lock) carregado!")
