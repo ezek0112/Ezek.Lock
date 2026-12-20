@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v128 - 360 Graus + HP Bar no Lock)
+-- EZEK LOCK (v129 - BodyGyro Seco + HPBar)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -48,8 +48,7 @@ local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
 local VELOCIDADE_MIRA = 0.75
-local FORCA_GIRO = 400000
-local FOV_ANGULO = math.rad(180) -- 180 = 360 graus ao redor
+local FOV_ANGULO = math.rad(180) -- 360 graus ao redor
 
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
@@ -102,9 +101,7 @@ Players.PlayerAdded:Connect(function(p)
     p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end)
 end)
 
--- ==========================================
--- HP BAR DO ALVO DO LOCK
--- ==========================================
+-- HP BAR DO ALVO
 local function removerHPBar()
     if hpBar and hpBar.Parent then hpBar:Destroy() end
     hpBar = nil
@@ -190,9 +187,7 @@ local function updateHPBar()
     end
 end
 
--- ==========================================
--- ACHAR ALVO: MAIS PROXIMO EM 360 GRAUS
--- ==========================================
+-- ACHAR ALVO MAIS PROXIMO EM 360
 local function acharAlvo()
     local melhor, melhorDist = nil, 500
     local cp = camera.CFrame.Position
@@ -269,6 +264,7 @@ local function updateCamera()
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
         
+        -- BODYGYRO SECO NO EIXO Y (CORPO ACOMPANHA IGUAL SHIFT LOCK)
         if gyro then
             local camLook = camera.CFrame.LookVector
             local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
@@ -294,9 +290,10 @@ local function toggleLock()
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            gyro.P = 3000
-            gyro.D = 500
-            gyro.MaxTorque = Vector3.new(0, FORCA_GIRO, 0)
+            -- FORCA ALTA SO NO Y = segue a camera na hora sem inclinar o corpo
+            gyro.P = 100000
+            gyro.D = 1000
+            gyro.MaxTorque = Vector3.new(0, math.huge, 0)
         end
         
         RunService:UnbindFromRenderStep("EZEK_CAM")
@@ -318,7 +315,7 @@ task.spawn(function()
     end
 end)
 
--- ESP e Quadradinho Verde
+-- ESP E QUADRADINHO
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
@@ -412,7 +409,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v128"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v129"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -542,4 +539,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v128 (360 + HPBar no Lock) carregado!")
+print("Ezek Lock v129 (Body Seco) carregado!")
