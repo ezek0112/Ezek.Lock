@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v129 - BodyGyro Seco + HPBar)
+-- EZEK LOCK (v130 - Lock Agressivo)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -47,8 +47,9 @@ local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
-local VELOCIDADE_MIRA = 0.75
-local FOV_ANGULO = math.rad(180) -- 360 graus ao redor
+-- AGRESSIVO: camera quase instantanea, corpo vira direto no alvo
+local VELOCIDADE_MIRA = 0.95
+local FOV_ANGULO = math.rad(180)
 
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
@@ -101,7 +102,6 @@ Players.PlayerAdded:Connect(function(p)
     p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end)
 end)
 
--- HP BAR DO ALVO
 local function removerHPBar()
     if hpBar and hpBar.Parent then hpBar:Destroy() end
     hpBar = nil
@@ -187,7 +187,6 @@ local function updateHPBar()
     end
 end
 
--- ACHAR ALVO MAIS PROXIMO EM 360
 local function acharAlvo()
     local melhor, melhorDist = nil, 500
     local cp = camera.CFrame.Position
@@ -261,15 +260,16 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
+        -- CAMERA AGRESSIVA (quase instantanea)
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
         
-        -- BODYGYRO SECO NO EIXO Y (CORPO ACOMPANHA IGUAL SHIFT LOCK)
+        -- BODYGYRO VIRA DIRETO PRO ALVO (nao espera a camera)
         if gyro then
-            local camLook = camera.CFrame.LookVector
-            local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
-            if flatLook.Magnitude > 0.1 then
-                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
+            local dir = miraPos - root.Position
+            local flatDir = Vector3.new(dir.X, 0, dir.Z)
+            if flatDir.Magnitude > 0.1 then
+                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir.Unit)
             end
         end
     end
@@ -290,8 +290,8 @@ local function toggleLock()
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            -- FORCA ALTA SO NO Y = segue a camera na hora sem inclinar o corpo
-            gyro.P = 100000
+            -- TORQUE MAXIMO NO Y (so horizontal, nao olha pro chao)
+            gyro.P = math.huge
             gyro.D = 1000
             gyro.MaxTorque = Vector3.new(0, math.huge, 0)
         end
@@ -409,7 +409,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v129"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v130"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -539,4 +539,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v129 (Body Seco) carregado!")
+print("Ezek Lock v130 (Agressivo) carregado!")
