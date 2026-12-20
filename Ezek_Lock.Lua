@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v130 - Lock Agressivo)
+-- EZEK LOCK (v131 - v129 + Mira Mais Rápida)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -47,7 +47,7 @@ local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
--- AGRESSIVO: camera quase instantanea, corpo vira direto no alvo
+-- UNICA MUDANCA: 0.75 -> 0.95
 local VELOCIDADE_MIRA = 0.95
 local FOV_ANGULO = math.rad(180)
 
@@ -260,16 +260,15 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- CAMERA AGRESSIVA (quase instantanea)
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
         
-        -- BODYGYRO VIRA DIRETO PRO ALVO (nao espera a camera)
+        -- BODYGYRO IGUAL AO v129 (segue a camera, eixo Y apenas)
         if gyro then
-            local dir = miraPos - root.Position
-            local flatDir = Vector3.new(dir.X, 0, dir.Z)
-            if flatDir.Magnitude > 0.1 then
-                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir.Unit)
+            local camLook = camera.CFrame.LookVector
+            local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
+            if flatLook.Magnitude > 0.1 then
+                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
             end
         end
     end
@@ -290,8 +289,7 @@ local function toggleLock()
         if root then
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
-            -- TORQUE MAXIMO NO Y (so horizontal, nao olha pro chao)
-            gyro.P = math.huge
+            gyro.P = 100000
             gyro.D = 1000
             gyro.MaxTorque = Vector3.new(0, math.huge, 0)
         end
@@ -315,7 +313,6 @@ task.spawn(function()
     end
 end)
 
--- ESP E QUADRADINHO
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
@@ -409,7 +406,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v130"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v131"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -539,4 +536,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v130 (Agressivo) carregado!")
+print("Ezek Lock v131 carregado!")
