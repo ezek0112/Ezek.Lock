@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v131 - v129 + Mira Mais Rápida)
+-- EZEK LOCK (v133 - Lock Seco Velocidade da Luz)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -47,8 +47,6 @@ local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
--- UNICA MUDANCA: 0.75 -> 0.95
-local VELOCIDADE_MIRA = 0.95
 local FOV_ANGULO = math.rad(180)
 
 local function getVida(m)
@@ -190,7 +188,6 @@ end
 local function acharAlvo()
     local melhor, melhorDist = nil, 500
     local cp = camera.CFrame.Position
-    local cl = camera.CFrame.LookVector
     for m, _ in pairs(alvosCache) do
         local tipo = getTipo(m)
         if tipo == "players" or tipo == "monstros" or tipo == "dummies" then
@@ -201,7 +198,7 @@ local function acharAlvo()
                     local dist = delta.Magnitude
                     if dist > 0.5 and dist < 500 then
                         local dir = delta.Unit
-                        local ang = math.acos(math.clamp(cl:Dot(dir), -1, 1))
+                        local ang = math.acos(math.clamp(camera.CFrame.LookVector:Dot(dir), -1, 1))
                         if ang <= FOV_ANGULO and dist < melhorDist then
                             melhorDist = dist
                             melhor = m
@@ -260,10 +257,11 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
+        -- SNAP INSTANTANEO (ZERO DELAY / VELOCIDADE DA LUZ)
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
-        camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
+        camera.CFrame = targetCF
         
-        -- BODYGYRO IGUAL AO v129 (segue a camera, eixo Y apenas)
+        -- BODYGYRO NO TALO ACOMPANHANDO NA HORA
         if gyro then
             local camLook = camera.CFrame.LookVector
             local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
@@ -290,8 +288,8 @@ local function toggleLock()
             if gyro then gyro:Destroy() end
             gyro = Instance.new("BodyGyro", root)
             gyro.P = 100000
-            gyro.D = 1000
-            gyro.MaxTorque = Vector3.new(0, math.huge, 0)
+            gyro.D = 1500
+            gyro.MaxTorque = Vector3.new(0, 1000000, 0)
         end
         
         RunService:UnbindFromRenderStep("EZEK_CAM")
@@ -406,7 +404,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v131"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v133"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -536,4 +534,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v131 carregado!")
+print("Ezek Lock v133 (Velocidade da Luz) carregado!")
