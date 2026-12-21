@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v133 - Lock Seco Velocidade da Luz)
+-- EZEK LOCK (v134 - Mira por Direção + Troca só na Morte)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -47,7 +47,8 @@ local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
-local FOV_ANGULO = math.rad(180)
+-- CONE DE VISAO: pega o mais alinhado com o centro da camera
+local FOV_ANGULO = math.rad(120)
 
 local function getVida(m)
     local h = m:FindFirstChildOfClass("Humanoid")
@@ -185,9 +186,11 @@ local function updateHPBar()
     end
 end
 
+-- ESCOLHE QUEM VOCE TA OLHANDO (MENOR ANGULO COM A MIRA)
 local function acharAlvo()
-    local melhor, melhorDist = nil, 500
+    local melhor, melhorAng = nil, FOV_ANGULO
     local cp = camera.CFrame.Position
+    local cl = camera.CFrame.LookVector
     for m, _ in pairs(alvosCache) do
         local tipo = getTipo(m)
         if tipo == "players" or tipo == "monstros" or tipo == "dummies" then
@@ -198,9 +201,9 @@ local function acharAlvo()
                     local dist = delta.Magnitude
                     if dist > 0.5 and dist < 500 then
                         local dir = delta.Unit
-                        local ang = math.acos(math.clamp(camera.CFrame.LookVector:Dot(dir), -1, 1))
-                        if ang <= FOV_ANGULO and dist < melhorDist then
-                            melhorDist = dist
+                        local ang = math.acos(math.clamp(cl:Dot(dir), -1, 1))
+                        if ang <= melhorAng then
+                            melhorAng = ang
                             melhor = m
                         end
                     end
@@ -235,6 +238,7 @@ local function updateCamera()
     
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then return end
 
+    -- SO TROCA DE ALVO QUANDO O ATUAL MORRE/SUMIU
     if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
         if novoAlvo then 
@@ -257,11 +261,11 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
         
-        -- SNAP INSTANTANEO (ZERO DELAY / VELOCIDADE DA LUZ)
+        -- SNAP INSTANTANEO
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = targetCF
         
-        -- BODYGYRO NO TALO ACOMPANHANDO NA HORA
+        -- BODYGYRO ACOMPANHANDO
         if gyro then
             local camLook = camera.CFrame.LookVector
             local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
@@ -404,7 +408,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v133"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v134"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -534,4 +538,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v133 (Velocidade da Luz) carregado!")
+print("Ezek Lock v134 (Olhar + Troca na Morte) carregado!")
