@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v134 - Mira por Direção + Troca só na Morte)
+-- EZEK LOCK (v140 - Camera Custom + Shift Lock Natural)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,26 +9,13 @@ local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
-local gyro = nil
-local hpBar = nil
-
-pcall(function()
-    if gethui then pg = gethui() 
-    elseif syn and syn.protect_gui then pg = game:GetService("CoreGui") end
-end)
-
+-- Reset inicial
 pcall(function()
     RunService:UnbindFromRenderStep("EZEK_CAM")
     local char = player.Character
     if char then
         local h = char:FindFirstChildOfClass("Humanoid")
-        local root = char:FindFirstChild("HumanoidRootPart")
         if h then h.AutoRotate = true; h.PlatformStand = false end
-        if root then
-            for _, v in pairs(root:GetChildren()) do
-                if v:IsA("BodyGyro") or v:IsA("BodyVelocity") or v:IsA("AlignOrientation") then v:Destroy() end
-            end
-        end
         camera.CameraType = Enum.CameraType.Custom
         if h then camera.CameraSubject = h end
     end
@@ -39,7 +26,7 @@ for _, obj in pairs(pg:GetChildren()) do
 end
 
 local ativo, alvo, espAtivo = false, nil, false
-local antiStunAtivo = true
+local antiStunAtivo = false -- OFF (sem forçar nada)
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
@@ -47,7 +34,8 @@ local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
--- CONE DE VISAO: pega o mais alinhado com o centro da camera
+-- VELOCIDADE DA CAMERA (Lerp) - custom, não teleporta
+local VELOCIDADE_MIRA = 0.75
 local FOV_ANGULO = math.rad(120)
 
 local function getVida(m)
@@ -85,6 +73,7 @@ local function checarObjeto(obj)
     if tipo ~= "objetos" then alvosCache[obj] = true end
 end
 
+-- Escaneamento inicial + contínuo
 task.spawn(function()
     while task.wait(3) do
         for _, obj in pairs(workspace:GetDescendants()) do
@@ -93,100 +82,15 @@ task.spawn(function()
     end
 end)
 
-workspace.DescendantAdded:Connect(function(obj) 
-    if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end 
+workspace.DescendantAdded:Connect(function(obj)
+    if obj:IsA("Model") then task.wait(0.5); checarObjeto(obj) end
 end)
 
 Players.PlayerAdded:Connect(function(p)
     p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end)
 end)
 
-local function removerHPBar()
-    if hpBar and hpBar.Parent then hpBar:Destroy() end
-    hpBar = nil
-end
-
-local function criarHPBar(m)
-    removerHPBar()
-    if not m then return end
-    local root = pegarParte(m)
-    if not root then return end
-
-    local bb = Instance.new("BillboardGui")
-    bb.Name = "EzekTargetHP"
-    bb.Adornee = root
-    bb.Size = UDim2.new(0, 150, 0, 42)
-    bb.StudsOffset = Vector3.new(0, 3, 0)
-    bb.AlwaysOnTop = true
-    bb.Parent = pg
-
-    local nome = Instance.new("TextLabel", bb)
-    nome.Name = "Nome"
-    nome.Size = UDim2.new(1, 0, 0, 14)
-    nome.BackgroundTransparency = 1
-    nome.Text = m.Name
-    nome.TextColor3 = Color3.fromRGB(0, 255, 0)
-    nome.TextStrokeTransparency = 0
-    nome.Font = Enum.Font.GothamBold
-    nome.TextSize = 12
-
-    local bg = Instance.new("Frame", bb)
-    bg.Name = "B"
-    bg.Size = UDim2.new(1, 0, 0, 10)
-    bg.Position = UDim2.new(0, 0, 0, 16)
-    bg.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-    bg.BorderSizePixel = 0
-    Instance.new("UICorner", bg).CornerRadius = UDim.new(1, 0)
-
-    local fill = Instance.new("Frame", bg)
-    fill.Name = "F"
-    fill.Size = UDim2.new(1, 0, 1, 0)
-    fill.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
-    fill.BorderSizePixel = 0
-    Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-
-    local hpText = Instance.new("TextLabel", bb)
-    hpText.Name = "H"
-    hpText.Size = UDim2.new(1, 0, 0, 14)
-    hpText.Position = UDim2.new(0, 0, 0, 27)
-    hpText.BackgroundTransparency = 1
-    hpText.TextColor3 = Color3.fromRGB(0, 255, 0)
-    hpText.TextStrokeTransparency = 0
-    hpText.Font = Enum.Font.GothamBold
-    hpText.TextSize = 11
-
-    hpBar = bb
-end
-
-local function updateHPBar()
-    if not hpBar or not hpBar.Parent or not alvo or not alvo.Parent then return end
-    local root = pegarParte(alvo)
-    if root then hpBar.Adornee = root end
-
-    local hp, mx = getVida(alvo)
-    if not hp then return end
-    local pct = math.clamp(hp / (mx or 100), 0, 1)
-
-    local f = hpBar:FindFirstChild("B") and hpBar.B:FindFirstChild("F")
-    if f then
-        f.Size = UDim2.new(pct, 0, 1, 0)
-        if pct > 0.6 then
-            f.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
-        elseif pct > 0.3 then
-            f.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
-        else
-            f.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
-        end
-    end
-
-    local hTxt = hpBar:FindFirstChild("H")
-    if hTxt then
-        local dist = math.floor((root.Position - camera.CFrame.Position).Magnitude)
-        hTxt.Text = string.format("%d/%d | %dm", math.floor(hp), math.floor(mx or 100), dist)
-    end
-end
-
--- ESCOLHE QUEM VOCE TA OLHANDO (MENOR ANGULO COM A MIRA)
+-- Achar alvo = quem tá mais no centro da mira
 local function acharAlvo()
     local melhor, melhorAng = nil, FOV_ANGULO
     local cp = camera.CFrame.Position
@@ -214,12 +118,11 @@ local function acharAlvo()
     return melhor
 end
 
+-- Parar lock (restaura AutoRotate = true)
 local function pararLock()
     if not ativo then return end
     ativo = false; alvo = nil
     RunService:UnbindFromRenderStep("EZEK_CAM")
-    if gyro then gyro:Destroy(); gyro = nil end
-    removerHPBar()
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if h then h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0) end
     pcall(function()
@@ -228,28 +131,26 @@ local function pararLock()
     end)
 end
 
+-- Update = camera custom + corpo via CFrame (shift lock natural)
 local function updateCamera()
     if not ativo then return end
-    
     local char = player.Character
     local h = char and char:FindFirstChildOfClass("Humanoid")
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not h or not root or h.Health <= 0 then pararLock(); return end
-    
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then return end
 
-    -- SO TROCA DE ALVO QUANDO O ATUAL MORRE/SUMIU
+    -- Só troca de alvo quando o atual morre/some
     if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
-        if novoAlvo then 
-            alvo = novoAlvo 
-            criarHPBar(alvo)
-        else 
-            pararLock() 
-            return 
+        if novoAlvo then
+            alvo = novoAlvo
+        else
+            pararLock()
+            return
         end
     end
-    
+
     local p = pegarParte(alvo)
     if p then
         local miraPos = p.Position
@@ -260,54 +161,44 @@ local function updateCamera()
             local cabeca = alvo:FindFirstChild("Head")
             if cabeca then miraPos = cabeca.Position end
         end
-        
-        -- SNAP INSTANTANEO
+
+        -- Camera Custom com Lerp (não teleporta)
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
-        camera.CFrame = targetCF
-        
-        -- BODYGYRO ACOMPANHANDO
-        if gyro then
+        camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
+
+        -- Corpo gira igual Shift Lock (CFrame.lookAt no HRP, só eixo Y)
+        local state = h:GetState()
+        if state ~= Enum.HumanoidStateType.Ragdoll and state ~= Enum.HumanoidStateType.Physics then
             local camLook = camera.CFrame.LookVector
             local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
             if flatLook.Magnitude > 0.1 then
-                gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
+                root.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
             end
         end
     end
-    updateHPBar()
 end
 
+-- Toggle lock
 local function toggleLock()
     if ativo then pararLock() else
         local t = acharAlvo()
         if not t then return end
         alvo = t; ativo = true
-        criarHPBar(alvo)
-        
-        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+
         local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-        if h then h.AutoRotate = false end
-        
-        if root then
-            if gyro then gyro:Destroy() end
-            gyro = Instance.new("BodyGyro", root)
-            gyro.P = 100000
-            gyro.D = 1500
-            gyro.MaxTorque = Vector3.new(0, 1000000, 0)
-        end
-        
+        if h then h.AutoRotate = false end -- igual shift lock faz
+
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
 end
 
+-- Anti-stun leve (opcional, OFF por padrão - não força nada)
 task.spawn(function()
-    while task.wait(0.1) do
+    while task.wait(0.2) do
         if antiStunAtivo and player.Character then
             local h = player.Character:FindFirstChildOfClass("Humanoid")
             if h and h.Health > 0 then
-                if h.WalkSpeed <= 0.5 then h.WalkSpeed = 16 end
-                if h.JumpPower <= 0.5 then h.JumpPower = 50 end
                 if h.Sit then h.Sit = false end
                 if h.PlatformStand then h.PlatformStand = false end
             end
@@ -315,6 +206,7 @@ task.spawn(function()
     end
 end)
 
+-- Quadradinho verde e ESP
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
@@ -365,12 +257,10 @@ RunService.Heartbeat:Connect(function(dt)
                         nm.BackgroundTransparency = 1; nm.Size = UDim2.new(1,0,0,14); nm.Position = UDim2.new(0,0,0,-16)
                         nm.Font = Enum.Font.GothamBold; nm.TextSize = 10; nm.TextStrokeTransparency = 0; nm.Text = m.Name
                         nm.TextColor3 = Color3.fromRGB(0, 255, 0)
-                        
                         local hp = Instance.new("TextLabel", cont)
                         hp.BackgroundTransparency = 1; hp.Size = UDim2.new(1,0,0,14); hp.Position = UDim2.new(0,0,1,2)
                         hp.Font = Enum.Font.GothamBold; hp.TextSize = 10; hp.TextStrokeTransparency = 0
                         hp.TextColor3 = Color3.fromRGB(0, 255, 0)
-                        
                         espEl[m] = {cont=cont, st=st, nm=nm, hp=hp}
                     end
                     local d = espEl[m]
@@ -384,10 +274,9 @@ RunService.Heartbeat:Connect(function(dt)
                             d.cont.Position = UDim2.new(0, (top.X + bot.X)/2, 0, (top.Y + bot.Y)/2)
                             d.st.Color = tipo == "interagiveis" and Color3.fromRGB(0, 255, 255) or Color3.fromRGB(0, 255, 0)
                             d.st.Transparency = 0; d.st.Thickness = 2
-                            
                             local hVal, hMax = getVida(m)
                             local dist = math.floor((p.Position - camera.CFrame.Position).Magnitude)
-                            if hVal then d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist) 
+                            if hVal then d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist)
                             else d.hp.Text = string.format("[OBJ] | %dm", dist) end
                         else d.cont.Visible = false end
                     else d.cont.Visible = false end
@@ -399,6 +288,7 @@ RunService.Heartbeat:Connect(function(dt)
     end
 end)
 
+-- UI
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
@@ -408,7 +298,7 @@ Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1,-70,0,35); title.Position = UDim2.new(0,10,0,0)
-title.BackgroundTransparency = 1; title.Text = "Ezek Lock v134"
+title.BackgroundTransparency = 1; title.Text = "Ezek Lock v140"
 title.TextColor3 = Color3.new(1,1,1); title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = main
@@ -463,11 +353,11 @@ bEsp = mkBtn("ESP: OFF", 90, function() espAtivo = not espAtivo; AtualizarMenu()
 bMira = mkBtn("MIRA: CABECA", 135, function() miraPeito = not miraPeito; AtualizarMenu() end)
 bCam = mkBtn("INCLINACAO: 0", 180, function() pitchOffset = pitchOffset == 0 and 10 or (pitchOffset == 10 and 20 or (pitchOffset == 20 and -10 or 0)); AtualizarMenu() end)
 
-bStun = mkBtn("STUN EM PE: ON", 225, function() 
+bStun = mkBtn("STUN EM PE: OFF", 225, function()
     antiStunAtivo = not antiStunAtivo
-    AtualizarMenu() 
+    AtualizarMenu()
 end)
-bStun.BackgroundColor3 = Color3.fromRGB(0,170,90)
+bStun.BackgroundColor3 = Color3.fromRGB(45,45,60)
 
 local fTit = Instance.new("TextLabel", main)
 fTit.Size = UDim2.new(1,-20,0,20); fTit.Position = UDim2.new(0,10,0,270)
@@ -538,4 +428,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v134 (Olhar + Troca na Morte) carregado!")
+print("Ezek Lock v140 (Shift Lock Natural) carregado!")
