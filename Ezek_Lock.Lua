@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v140 - Custom + Shift Lock Natural)
+-- EZEK LOCK (v140 - Custom + Shift Lock Natural + ESP Laranja)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -306,7 +306,6 @@ RunService.Heartbeat:Connect(function(dt)
     if timer < 0.05 then return end
     timer = 0
 
-    -- Quadradinho verde sempre no alvo (preview ou lockado)
     local targetBox = nil
     if ativo and alvo and alvo.Parent and temVida(alvo) then
         targetBox = alvo
@@ -374,7 +373,15 @@ RunService.Heartbeat:Connect(function(dt)
                             d.cont.Visible = true
                             d.cont.Size = UDim2.new(0, alt * 0.55, 0, alt)
                             d.cont.Position = UDim2.new(0, (top.X + bot.X)/2, 0, (top.Y + bot.Y)/2)
-                            d.st.Color = tipo == "interagiveis" and Color3.fromRGB(0, 255, 255) or Color3.fromRGB(0, 255, 0)
+                            if tipo == "interagiveis" then
+                                d.st.Color = Color3.fromRGB(255, 165, 0)
+                                d.nm.TextColor3 = Color3.fromRGB(255, 165, 0)
+                                d.hp.TextColor3 = Color3.fromRGB(255, 165, 0)
+                            else
+                                d.st.Color = Color3.fromRGB(0, 255, 0)
+                                d.nm.TextColor3 = Color3.fromRGB(0, 255, 0)
+                                d.hp.TextColor3 = Color3.fromRGB(0, 255, 0)
+                            end
                             d.st.Transparency = 0; d.st.Thickness = 2
                             local hVal, hMax = getVida(m)
                             local dist = math.floor((p.Position - camera.CFrame.Position).Magnitude)
@@ -537,4 +544,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v140 (Shift Lock Natural + HPBar + Box) carregado!")
+print("Ezek Lock v140 (ESP Laranja) carregado!")
