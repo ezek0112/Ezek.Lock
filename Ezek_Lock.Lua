@@ -1,5 +1,5 @@
 -- ==========================================
--- EZEK LOCK (v140 - Camera Custom + Shift Lock Natural)
+-- EZEK LOCK (v140 - Custom + Shift Lock Natural)
 -- ==========================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,7 +9,8 @@ local camera = workspace.CurrentCamera
 local pg = player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
--- Reset inicial
+local hpBar = nil
+
 pcall(function()
     RunService:UnbindFromRenderStep("EZEK_CAM")
     local char = player.Character
@@ -26,7 +27,7 @@ for _, obj in pairs(pg:GetChildren()) do
 end
 
 local ativo, alvo, espAtivo = false, nil, false
-local antiStunAtivo = false -- OFF (sem forçar nada)
+local antiStunAtivo = false
 local miraPeito, pitchOffset = false, 0
 local filtros = {players=true, dummies=true, monstros=true, interagiveis=true, objetos=false}
 local espEl, alvosCache = {}, {}
@@ -34,7 +35,6 @@ local bLock, bEsp, bMira, bCam, bStun
 local isRB, isRT, isLB, isLT = false, false, false, false
 local debounceLock, debounceEsp = false, false
 
--- VELOCIDADE DA CAMERA (Lerp) - custom, não teleporta
 local VELOCIDADE_MIRA = 0.75
 local FOV_ANGULO = math.rad(120)
 
@@ -73,7 +73,6 @@ local function checarObjeto(obj)
     if tipo ~= "objetos" then alvosCache[obj] = true end
 end
 
--- Escaneamento inicial + contínuo
 task.spawn(function()
     while task.wait(3) do
         for _, obj in pairs(workspace:GetDescendants()) do
@@ -90,7 +89,93 @@ Players.PlayerAdded:Connect(function(p)
     p.CharacterAdded:Connect(function(char) task.wait(1); checarObjeto(char) end)
 end)
 
--- Achar alvo = quem tá mais no centro da mira
+-- ===== HP BAR DO ALVO =====
+local function removerHPBar()
+    if hpBar and hpBar.Parent then hpBar:Destroy() end
+    hpBar = nil
+end
+
+local function criarHPBar(m)
+    removerHPBar()
+    if not m then return end
+    local root = pegarParte(m)
+    if not root then return end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "EzekTargetHP"
+    bb.Adornee = root
+    bb.Size = UDim2.new(0, 150, 0, 42)
+    bb.StudsOffset = Vector3.new(0, 3, 0)
+    bb.AlwaysOnTop = true
+    bb.Parent = pg
+
+    local nome = Instance.new("TextLabel", bb)
+    nome.Name = "Nome"
+    nome.Size = UDim2.new(1, 0, 0, 14)
+    nome.BackgroundTransparency = 1
+    nome.Text = m.Name
+    nome.TextColor3 = Color3.fromRGB(0, 255, 0)
+    nome.TextStrokeTransparency = 0
+    nome.Font = Enum.Font.GothamBold
+    nome.TextSize = 12
+
+    local bg = Instance.new("Frame", bb)
+    bg.Name = "B"
+    bg.Size = UDim2.new(1, 0, 0, 10)
+    bg.Position = UDim2.new(0, 0, 0, 16)
+    bg.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    bg.BorderSizePixel = 0
+    Instance.new("UICorner", bg).CornerRadius = UDim.new(1, 0)
+
+    local fill = Instance.new("Frame", bg)
+    fill.Name = "F"
+    fill.Size = UDim2.new(1, 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+    fill.BorderSizePixel = 0
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+    local hpText = Instance.new("TextLabel", bb)
+    hpText.Name = "H"
+    hpText.Size = UDim2.new(1, 0, 0, 14)
+    hpText.Position = UDim2.new(0, 0, 0, 27)
+    hpText.BackgroundTransparency = 1
+    hpText.TextColor3 = Color3.fromRGB(0, 255, 0)
+    hpText.TextStrokeTransparency = 0
+    hpText.Font = Enum.Font.GothamBold
+    hpText.TextSize = 11
+
+    hpBar = bb
+end
+
+local function updateHPBar()
+    if not hpBar or not hpBar.Parent or not alvo or not alvo.Parent then return end
+    local root = pegarParte(alvo)
+    if root then hpBar.Adornee = root end
+
+    local hp, mx = getVida(alvo)
+    if not hp then return end
+    local pct = math.clamp(hp / (mx or 100), 0, 1)
+
+    local f = hpBar:FindFirstChild("B") and hpBar.B:FindFirstChild("F")
+    if f then
+        f.Size = UDim2.new(pct, 0, 1, 0)
+        if pct > 0.6 then
+            f.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+        elseif pct > 0.3 then
+            f.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
+        else
+            f.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+        end
+    end
+
+    local hTxt = hpBar:FindFirstChild("H")
+    if hTxt then
+        local dist = math.floor((root.Position - camera.CFrame.Position).Magnitude)
+        hTxt.Text = string.format("%d/%d | %dm", math.floor(hp), math.floor(mx or 100), dist)
+    end
+end
+
+-- ===== ACHAR ALVO PELA MIRA =====
 local function acharAlvo()
     local melhor, melhorAng = nil, FOV_ANGULO
     local cp = camera.CFrame.Position
@@ -118,11 +203,11 @@ local function acharAlvo()
     return melhor
 end
 
--- Parar lock (restaura AutoRotate = true)
 local function pararLock()
     if not ativo then return end
     ativo = false; alvo = nil
     RunService:UnbindFromRenderStep("EZEK_CAM")
+    removerHPBar()
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if h then h.AutoRotate = true; h.CameraOffset = Vector3.new(0,0,0) end
     pcall(function()
@@ -131,7 +216,6 @@ local function pararLock()
     end)
 end
 
--- Update = camera custom + corpo via CFrame (shift lock natural)
 local function updateCamera()
     if not ativo then return end
     local char = player.Character
@@ -140,11 +224,11 @@ local function updateCamera()
     if not h or not root or h.Health <= 0 then pararLock(); return end
     if camera.CameraType ~= Enum.CameraType.Custom or camera.CameraSubject ~= h then return end
 
-    -- Só troca de alvo quando o atual morre/some
     if not alvo or not alvo.Parent or not temVida(alvo) then
         local novoAlvo = acharAlvo()
         if novoAlvo then
             alvo = novoAlvo
+            criarHPBar(alvo)
         else
             pararLock()
             return
@@ -162,11 +246,9 @@ local function updateCamera()
             if cabeca then miraPos = cabeca.Position end
         end
 
-        -- Camera Custom com Lerp (não teleporta)
         local targetCF = CFrame.lookAt(camera.CFrame.Position, miraPos) * CFrame.Angles(math.rad(pitchOffset), 0, 0)
         camera.CFrame = camera.CFrame:Lerp(targetCF, VELOCIDADE_MIRA)
 
-        -- Corpo gira igual Shift Lock (CFrame.lookAt no HRP, só eixo Y)
         local state = h:GetState()
         if state ~= Enum.HumanoidStateType.Ragdoll and state ~= Enum.HumanoidStateType.Physics then
             local camLook = camera.CFrame.LookVector
@@ -176,24 +258,24 @@ local function updateCamera()
             end
         end
     end
+    updateHPBar()
 end
 
--- Toggle lock
 local function toggleLock()
     if ativo then pararLock() else
         local t = acharAlvo()
         if not t then return end
         alvo = t; ativo = true
+        criarHPBar(alvo)
 
         local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-        if h then h.AutoRotate = false end -- igual shift lock faz
+        if h then h.AutoRotate = false end
 
         RunService:UnbindFromRenderStep("EZEK_CAM")
         RunService:BindToRenderStep("EZEK_CAM", Enum.RenderPriority.Camera.Value + 1, updateCamera)
     end
 end
 
--- Anti-stun leve (opcional, OFF por padrão - não força nada)
 task.spawn(function()
     while task.wait(0.2) do
         if antiStunAtivo and player.Character then
@@ -206,14 +288,17 @@ task.spawn(function()
     end
 end)
 
--- Quadradinho verde e ESP
+-- ===== QUADRADINHO VERDE + ESP =====
 local espGui = Instance.new("ScreenGui", pg)
 espGui.Name = "Ezek_ESP_Hub"; espGui.ResetOnSpawn = false; espGui.IgnoreGuiInset = true
 
 local previewCont = Instance.new("Frame", espGui)
-previewCont.BackgroundTransparency = 1; previewCont.Visible = false; previewCont.AnchorPoint = Vector2.new(0.5, 0.5)
+previewCont.BackgroundTransparency = 1
+previewCont.Visible = false
+previewCont.AnchorPoint = Vector2.new(0.5, 0.5)
 local previewStroke = Instance.new("UIStroke", previewCont)
-previewStroke.Color = Color3.fromRGB(0, 255, 0); previewStroke.Thickness = 2
+previewStroke.Color = Color3.fromRGB(0, 255, 0)
+previewStroke.Thickness = 2
 
 local timer = 0
 RunService.Heartbeat:Connect(function(dt)
@@ -221,28 +306,45 @@ RunService.Heartbeat:Connect(function(dt)
     if timer < 0.05 then return end
     timer = 0
 
-    if not ativo then
-        local t = acharAlvo()
-        if t and t.Parent then
-            local p = pegarParte(t)
-            if p then
-                local top = camera:WorldToViewportPoint(p.Position + Vector3.new(0,2.5,0))
-                local bot = camera:WorldToViewportPoint(p.Position - Vector3.new(0,2.5,0))
-                if top.Z > 0 and bot.Z > 0 then
-                    local alt = math.abs(top.Y - bot.Y)
-                    if alt > 5 then
-                        previewCont.Visible = true
-                        previewCont.Size = UDim2.new(0, alt * 0.55, 0, alt)
-                        previewCont.Position = UDim2.new(0, (top.X + bot.X)/2, 0, (top.Y + bot.Y)/2)
-                    else previewCont.Visible = false end
-                else previewCont.Visible = false end
+    -- Quadradinho verde sempre no alvo (preview ou lockado)
+    local targetBox = nil
+    if ativo and alvo and alvo.Parent and temVida(alvo) then
+        targetBox = alvo
+    elseif not ativo then
+        targetBox = acharAlvo()
+    end
+
+    if targetBox and targetBox.Parent then
+        local p = pegarParte(targetBox)
+        if p then
+            local top = camera:WorldToViewportPoint(p.Position + Vector3.new(0,2.5,0))
+            local bot = camera:WorldToViewportPoint(p.Position - Vector3.new(0,2.5,0))
+            if top.Z > 0 and bot.Z > 0 then
+                local alt = math.abs(top.Y - bot.Y)
+                if alt > 5 then
+                    previewCont.Visible = true
+                    previewCont.Size = UDim2.new(0, alt * 0.55, 0, alt)
+                    previewCont.Position = UDim2.new(0, (top.X + bot.X)/2, 0, (top.Y + bot.Y)/2)
+                else
+                    previewCont.Visible = false
+                end
+            else
+                previewCont.Visible = false
             end
-        else previewCont.Visible = false end
-    else previewCont.Visible = false end
+        else
+            previewCont.Visible = false
+        end
+    else
+        previewCont.Visible = false
+    end
+
+    if ativo then updateHPBar() end
 
     if espAtivo then
         for m, d in pairs(espEl) do
-            if not m.Parent or not alvosCache[m] or not temVida(m) then d.cont:Destroy(); espEl[m] = nil end
+            if not m.Parent or not alvosCache[m] or not temVida(m) then
+                d.cont:Destroy(); espEl[m] = nil
+            end
         end
         for m, _ in pairs(alvosCache) do
             local tipo = getTipo(m)
@@ -276,10 +378,17 @@ RunService.Heartbeat:Connect(function(dt)
                             d.st.Transparency = 0; d.st.Thickness = 2
                             local hVal, hMax = getVida(m)
                             local dist = math.floor((p.Position - camera.CFrame.Position).Magnitude)
-                            if hVal then d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist)
-                            else d.hp.Text = string.format("[OBJ] | %dm", dist) end
-                        else d.cont.Visible = false end
-                    else d.cont.Visible = false end
+                            if hVal then
+                                d.hp.Text = string.format("%d/%d | %dm", math.floor(hVal), math.floor(hMax or 100), dist)
+                            else
+                                d.hp.Text = string.format("[OBJ] | %dm", dist)
+                            end
+                        else
+                            d.cont.Visible = false
+                        end
+                    else
+                        d.cont.Visible = false
+                    end
                 end
             end
         end
@@ -288,7 +397,7 @@ RunService.Heartbeat:Connect(function(dt)
     end
 end)
 
--- UI
+-- ===== MENU =====
 local sg = Instance.new("ScreenGui", pg)
 sg.Name = "Ezek_GUI"; sg.ResetOnSpawn = false
 local main = Instance.new("Frame", sg)
@@ -428,4 +537,4 @@ UIS.InputEnded:Connect(function(input)
     if not isLB and not isLT then debounceEsp = false end
 end)
 
-print("Ezek Lock v140 (Shift Lock Natural) carregado!")
+print("Ezek Lock v140 (Shift Lock Natural + HPBar + Box) carregado!")
